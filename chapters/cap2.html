@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Capítulo 2 — A Camada Física | Redes de Computadores</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+  <header class="chapter-header">
+    <p><a href="../index.html">← Índice</a></p>
+    <h1>Capítulo 2 — A Camada Física</h1>
+    <p>A camada física é a base de toda rede: é onde os bits viram sinais elétricos, luminosos ou de rádio que atravessam o meio de transmissão. Este capítulo parte da teoria que limita quantos bits por segundo um canal pode carregar (Fourier, Nyquist e Shannon), passa pelos meios guiados (par trançado, coaxial e fibra) e não guiados (rádio, micro-ondas, satélite), explica como bits são modulados e como vários usuários compartilham um mesmo canal (FDM, TDM, CDMA), e fecha com três grandes sistemas de comunicação do mundo real: a rede telefônica pública (PSTN), a telefonia móvel (1G a 3G) e a TV a cabo.</p>
+  </header>
+  <main>
+    <section class="content-section">
+      <h2>2.1 A Base Teórica da Comunicação de Dados</h2>
+      <p>Informação trafega num fio variando alguma propriedade física — tensão ou corrente — ao longo do tempo. Representando esse valor como uma função do tempo <em>f(t)</em>, podemos modelar e analisar o sinal matematicamente. Toda a camada física se apoia em três resultados clássicos: a análise de Fourier, o teorema de Nyquist e a fórmula de Shannon.</p>
+
+      <h3>2.1.1 Análise de Fourier</h3>
+      <p>No início do século XIX, o matemático francês Jean-Baptiste Fourier provou que qualquer função periódica razoavelmente comportada <em>g(t)</em>, de período <em>T</em>, pode ser construída como a soma de um número (possivelmente infinito) de senos e cossenos — a chamada <strong>série de Fourier</strong>. A frequência fundamental é <em>f = 1/T</em> e os múltiplos inteiros dessa frequência são os <strong>harmônicos</strong>. Como qualquer sinal de dados de duração finita pode ser tratado como se repetisse para sempre, todo sinal digital também pode ser decomposto em harmônicos.</p>
+
+      <h3>2.1.2 Sinais com Largura de Banda Limitada</h3>
+      <p>Nenhum meio de transmissão deixa passar todas as frequências sem perda. Tipicamente, frequências de 0 até uma frequência de corte <em>f<sub>c</sub></em> (em Hz) passam quase sem atenuação, e acima disso o sinal é fortemente atenuado. A largura dessa faixa de frequências transmitida é a <strong>largura de banda</strong> (bandwidth). Como ela depende fisicamente do meio, quanto mais harmônicos do sinal binário sobrevivem, mais fiel é a reconstrução do bit stream no receptor. Sinais que vão de 0 até uma frequência máxima são chamados de <strong>banda base</strong> (baseband); sinais deslocados para uma faixa de frequências mais alta — como em toda transmissão sem fio — são de <strong>banda passante</strong> (passband).</p>
+      <p>Como o número de harmônicos que passam é limitado, a taxa de bits também é limitada. Numa linha telefônica de voz, com corte artificial em torno de 3000 Hz, mandar dados acima de cerca de 38,4 kbps com sinais puramente binários é inviável — daí a necessidade de esquemas de modulação com vários níveis de tensão. Há, ainda, uma confusão clássica de terminologia: para engenheiros eletricistas, banda é uma grandeza analógica medida em Hz; para cientistas da computação, "banda" frequentemente significa a taxa máxima de dados em bits/s. As duas estão relacionadas, mas não são a mesma coisa.</p>
+
+      <h3>2.1.3 A Taxa Máxima de Dados de um Canal</h3>
+      <p>Já em 1924, o engenheiro Henry Nyquist (AT&amp;T) percebeu que mesmo um canal perfeito tem capacidade finita. Se um sinal passa por um filtro passa-baixas de banda <em>B</em>, ele pode ser totalmente reconstruído com apenas <em>2B</em> amostras por segundo. Se o sinal usa <em>V</em> níveis discretos:</p>
+      <p style="text-align:center"><code>taxa máxima = 2B · log₂(V) bits/s</code> &nbsp;(Nyquist)</p>
+      <p>Por exemplo, um canal sem ruído de 3 kHz não consegue transmitir sinais binários (dois níveis) a mais de 6000 bps. Mas Nyquist supõe um canal <em>sem ruído</em>. Como sempre há ruído térmico, em 1948 Claude Shannon estendeu o resultado. Medindo a razão entre potência do sinal e do ruído (a <strong>SNR</strong>, Signal-to-Noise Ratio), expressa em decibéis como <em>10·log₁₀(S/N)</em>, Shannon mostrou que a capacidade de um canal ruidoso de banda <em>B</em> Hz é:</p>
+      <p style="text-align:center"><code>capacidade = B · log₂(1 + S/N) bits/s</code> &nbsp;(Shannon)</p>
+      <p>Esse é o limite teórico de qualquer canal sujeito a ruído térmico — nenhum esquema de codificação consegue superá-lo. O ADSL, por exemplo, usa banda de cerca de 1 MHz e, com SNR de ~40 dB em linhas curtas, fica limitado a algo em torno de 13 Mbps. A calculadora abaixo deixa explícito qual dos dois limites é o que "amarra" a taxa em cada configuração.</p>
+
+      <div class="widget" id="nyquist-shannon">
+        <h4>Calculadora Nyquist &amp; Shannon</h4>
+        <p style="font-size:.9rem;color:var(--muted);margin-top:0">Ajuste a banda do canal, o número de níveis de sinal e a SNR. A calculadora mostra a taxa máxima por Nyquist (canal ideal), por Shannon (canal ruidoso) e indica qual limite vale na prática — sempre o menor dos dois.</p>
+        <label for="ns-band">Largura de banda B: <output id="ns-band-v">3000</output> Hz</label>
+        <input type="range" id="ns-band" min="300" max="2000000" step="100" value="3000">
+        <label for="ns-levels">Níveis de sinal V: <output id="ns-levels-v">2</output></label>
+        <input type="range" id="ns-levels" min="2" max="256" step="1" value="2">
+        <label for="ns-snr">SNR: <output id="ns-snr-v">30</output> dB</label>
+        <input type="range" id="ns-snr" min="0" max="60" step="1" value="30">
+        <p>Nyquist (2B·log₂V): <span class="result" id="ns-nyq">—</span></p>
+        <p>Shannon (B·log₂(1+S/N)): <span class="result" id="ns-sha">—</span></p>
+        <p>Limite efetivo: <span class="result" id="ns-bind">—</span></p>
+      </div>
+      <script>
+      (function(){
+        var band=document.getElementById('ns-band'),lev=document.getElementById('ns-levels'),snr=document.getElementById('ns-snr');
+        function fmt(bps){if(bps>=1e9)return (bps/1e9).toFixed(2)+' Gbps';if(bps>=1e6)return (bps/1e6).toFixed(2)+' Mbps';if(bps>=1e3)return (bps/1e3).toFixed(2)+' kbps';return Math.round(bps)+' bps';}
+        function upd(){
+          var B=+band.value,V=+lev.value,snrDb=+snr.value;
+          document.getElementById('ns-band-v').textContent=B;
+          document.getElementById('ns-levels-v').textContent=V;
+          document.getElementById('ns-snr-v').textContent=snrDb;
+          var nyq=2*B*Math.log2(V);
+          var ratio=Math.pow(10,snrDb/10);
+          var sha=B*Math.log2(1+ratio);
+          document.getElementById('ns-nyq').textContent=fmt(nyq);
+          document.getElementById('ns-sha').textContent=fmt(sha);
+          var bind=document.getElementById('ns-bind');
+          if(nyq<=sha){bind.textContent=fmt(nyq)+' — limitado por Nyquist (poucos níveis de sinal)';}
+          else{bind.textContent=fmt(sha)+' — limitado por Shannon (ruído do canal)';}
+        }
+        [band,lev,snr].forEach(function(e){e.addEventListener('input',upd);});upd();
+      })();
+      </script>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §2.1 (pp. 90–95)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>2.2 Meios de Transmissão Guiados</h2>
+      <p>O objetivo da camada física é levar bits de uma máquina a outra; os meios guiados — fio de cobre e fibra óptica — confinam o sinal a um caminho físico. Cada meio tem seu nicho em banda, atraso, custo e facilidade de instalação.</p>
+
+      <h3>2.2.1 Mídia Magnética</h3>
+      <p>Uma das formas mais baratas de transportar grandes volumes de dados ainda é gravar em fita ou mídia removível e transportá-la fisicamente. Uma caixa de fitas entregue em 24 h pode ter banda efetiva na casa dos Gbps a um custo por bit imbatível. A moral, nas palavras de Tanenbaum: <em>"nunca subestime a banda de uma perua cheia de fitas voando pela estrada"</em>. A fraqueza é o atraso — medido em horas, não milissegundos —, inútil para aplicações interativas.</p>
+
+      <h3>2.2.2 Par Trançado</h3>
+      <p>O <strong>par trançado</strong> (twisted pair) é o meio mais antigo e ainda o mais comum: dois fios de cobre isolados (≈1 mm) trançados em hélice. A torção faz com que as ondas irradiadas por trechos sucessivos se cancelem, reduzindo a interferência, e o sinal é transmitido como a <em>diferença</em> de tensão entre os fios, o que dá boa imunidade a ruído (o ruído afeta igualmente os dois fios). É o meio do sistema telefônico (voz e ADSL). Os cabos são classificados em categorias — Cat 3, Cat 5, Cat 6, Cat 7 —, com mais torções por metro e melhor blindagem nas categorias superiores. Até a Cat 6, são UTP (Unshielded Twisted Pair); a Cat 7 adiciona blindagem por par. Surgem também os conceitos de enlace <strong>full-duplex</strong> (ambos os sentidos ao mesmo tempo), <strong>half-duplex</strong> (um sentido por vez) e <strong>simplex</strong> (sentido único).</p>
+
+      <h3>2.2.3 Cabo Coaxial</h3>
+      <p>O <strong>cabo coaxial</strong> tem melhor blindagem e maior banda que o par trançado, alcançando distâncias maiores em velocidades mais altas. Sua construção — núcleo de cobre rígido, isolante, condutor cilíndrico trançado e capa plástica — dá ótima imunidade a ruído e banda de até alguns GHz. Há o coax de 50 Ω (transmissão digital) e o de 75 Ω (transmissão analógica e TV a cabo). Hoje é muito usado em TV a cabo e redes metropolitanas.</p>
+
+      <h3>2.2.4 Linhas de Energia (Power Lines)</h3>
+      <p>A fiação elétrica que já existe nas casas também pode carregar dados: o sinal de dados, em alta frequência (MHz), é superposto ao sinal de energia de 50–60 Hz. A conveniência é grande (basta ligar na tomada), mas a fiação foi projetada para distribuir energia, não dados: atenua frequências altas, tem propriedades que mudam quando aparelhos ligam/desligam e age como antena, irradiando e captando ruído. Ainda assim, é prático atingir pelo menos 100 Mbps com esquemas que resistem a frequências ruins e rajadas de erro.</p>
+
+      <h3>2.2.5 Fibra Óptica</h3>
+      <p>A <strong>fibra óptica</strong> é a aposta de longo prazo da comunicação: enquanto o cobre esbarra nos limites de Shannon, a banda alcançável com fibra está na casa de dezenas de Tbps. Um sistema óptico tem três componentes: a fonte de luz (LED ou laser semicondutor), o meio (fibra de vidro ultrapuro) e o detector (fotodiodo). Um pulso de luz indica bit 1; a ausência, bit 0.</p>
+      <p>O truque físico que torna a fibra viável é a <strong>reflexão interna total</strong>: acima de um ângulo crítico, o raio de luz é refletido de volta para dentro do vidro e propaga-se por quilômetros com perda mínima. Fibras com núcleo largo permitem muitos raios (modos) — <strong>fibra multimodo</strong> —; reduzindo o núcleo a poucos comprimentos de onda, só passa um raio em linha reta — <strong>fibra monomodo</strong>, mais cara, mas capaz de 100 Gbps por 100 km sem amplificação. Usa-se a faixa do infravermelho próximo, com três janelas centradas em 0,85, 1,30 e 1,55 mícron (esta última, com amplificadores dopados com érbio, é a mais usada). A dispersão cromática espalha os pulsos; pulsos especiais chamados <strong>sólitons</strong> podem cancelar esse efeito.</p>
+      <p>Comparada ao cobre, a fibra tem banda muito maior, repetidores a cada ~50 km (versus ~5 km do cobre), imunidade a surtos elétricos e interferência eletromagnética, peso menor e dificuldade de grampeamento (boa segurança). Em contrapartida, é menos familiar aos técnicos, frágil se dobrada demais, intrinsecamente unidirecional (exige duas fibras ou duas faixas) e tem interfaces mais caras. Para enlaces longos, a fibra vence sem discussão.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §2.2 (pp. 95–105)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>2.3 Transmissão Sem Fio</h2>
+      <p>Para usuários móveis, par trançado, coax e fibra não servem: é preciso comunicação sem amarras. Quando elétrons se movem, criam ondas eletromagnéticas que se propagam até no vácuo (previstas por Maxwell em 1865, observadas por Hertz em 1887). A relação fundamental é <code>λf = c</code>, onde <em>c</em> ≈ 3×10⁸ m/s. As porções de rádio, micro-ondas, infravermelho e luz visível do espectro podem todas carregar informação modulando amplitude, frequência ou fase.</p>
+
+      <h3>2.3.1 O Espectro Eletromagnético</h3>
+      <p>As bandas de baixa frequência (LF, MF) seguem a curvatura da Terra; as de HF/VHF refletem na ionosfera, permitindo grandes distâncias (rádio amador). A maioria das transmissões usa uma banda estreita, mas há três variações de banda larga: <strong>frequency hopping spread spectrum</strong> (o transmissor "pula" de frequência centenas de vezes por segundo — robusto e difícil de interceptar, usado em Bluetooth); <strong>direct sequence spread spectrum</strong> (uma sequência de código espalha o sinal por uma banda mais larga — base do <strong>CDMA</strong>, do GPS e do 3G); e <strong>UWB</strong> (Ultra-WideBand), que envia pulsos rápidos espalhados numa banda muito ampla, com energia tão baixa por frequência que "passa por baixo" de outros sinais sem interferir.</p>
+      <p><em>Política do espectro:</em> para evitar o caos, governos alocam faixas. Três algoritmos históricos foram o <em>beauty contest</em> (cada operadora argumenta servir melhor o interesse público — propenso a corrupção), a <em>loteria</em> e o <em>leilão</em> (o Reino Unido arrecadou ~US$ 40 bi em 2000 leiloando frequências 3G). Há também as bandas <strong>ISM</strong> (Industrial, Scientific, Medical) e <strong>U-NII</strong>, de uso livre sem licença, que viabilizaram a explosão de 802.11 e Bluetooth.</p>
+
+      <h3>2.3.2 Transmissão de Rádio</h3>
+      <p>Ondas de rádio (RF) são fáceis de gerar, viajam longas distâncias e penetram prédios — daí seu uso amplo. São <strong>omnidirecionais</strong>: propagam em todas as direções, dispensando alinhamento entre transmissor e receptor. A atenuação com a distância (path loss) faz o sinal cair pela mesma fração a cada <em>dobro</em> da distância (≈6 dB por duplicação no espaço livre). Em frequências altas, propagam em linha reta e ricocheteiam em obstáculos; sofrem absorção por chuva e interferência de motores. Por isso todo governo regula fortemente os transmissores.</p>
+
+      <h3>2.3.3 Transmissão de Micro-ondas</h3>
+      <p>Acima de 100 MHz, as ondas viajam em quase linha reta e podem ser focadas em feixe estreito por uma antena parabólica, elevando muito a SNR — mas exigindo antenas alinhadas. Como viajam em linha reta, repetidores são necessários periodicamente (torres de 100 m permitem repetidores a ~80 km). Sofrem de <strong>multipath fading</strong> (ondas refletidas chegando fora de fase cancelam o sinal) e, acima de ~4 GHz, de absorção por chuva. Antes da fibra, as micro-ondas formavam o coração da telefonia de longa distância — a MCI nasceu construindo torres a cada ~50 km, contornando a necessidade de cabos e direitos de passagem.</p>
+
+      <h3>2.3.4 Transmissão de Infravermelho</h3>
+      <p>Ondas infravermelhas não guiadas servem à comunicação de curto alcance (controles remotos de TV). São direcionais, baratas e fáceis de fazer, mas <em>não atravessam paredes</em> — o que é defeito (alcance limitado) e qualidade (não interferem em salas vizinhas e são mais seguras contra escuta). Dispensam licença. O padrão IrDA conectava notebooks e impressoras, mas o infravermelho nunca foi protagonista.</p>
+
+      <h3>2.3.5 Transmissão por Luz (Free-Space Optics)</h3>
+      <p>A sinalização óptica não guiada — lasers montados em telhados conectando LANs de dois prédios — oferece banda altíssima a baixo custo, é razoavelmente segura (feixe estreito e difícil de grampear) e não exige licença. Mas o feixe estreito que é sua força é também sua fraqueza: mirar um laser de 1 mm num alvo a 500 m exige precisão, e correntes de convecção (ar quente subindo de telhados em dias de sol) podem desviar o feixe — uma lição prática de que enlaces ópticos livres precisam de margem de erro adequada.</p>
+
+      <div class="widget" id="media-comparator" data-tabs>
+        <h4>Comparador de meios de transmissão</h4>
+        <p style="font-size:.9rem;color:var(--muted);margin-top:0">Escolha um meio para ver suas características frente a alcance, taxa, custo e imunidade a ruído.</p>
+        <div class="tab-buttons" style="display:flex;gap:.5rem;flex-wrap:wrap">
+          <button data-tab="utp" class="active">Par trançado</button>
+          <button data-tab="coax">Coaxial</button>
+          <button data-tab="fiber">Fibra óptica</button>
+          <button data-tab="radio">Rádio</button>
+        </div>
+        <div data-panel="utp">
+          <table>
+            <tr><th>Característica</th><th>Par trançado (UTP)</th></tr>
+            <tr><td>Alcance sem repetidor</td><td>Alguns km (≈5 km típico)</td></tr>
+            <tr><td>Taxa</td><td>Mbps a ~1 Gbps (Cat 5/6/7)</td></tr>
+            <tr><td>Custo</td><td>Muito baixo</td></tr>
+            <tr><td>Imunidade a ruído</td><td>Moderada (a torção e o sinal diferencial ajudam)</td></tr>
+          </table>
+        </div>
+        <div data-panel="coax" hidden>
+          <table>
+            <tr><th>Característica</th><th>Cabo coaxial</th></tr>
+            <tr><td>Alcance sem repetidor</td><td>Maior que UTP</td></tr>
+            <tr><td>Taxa</td><td>Banda de até alguns GHz</td></tr>
+            <tr><td>Custo</td><td>Baixo a moderado</td></tr>
+            <tr><td>Imunidade a ruído</td><td>Boa (blindagem do condutor externo)</td></tr>
+          </table>
+        </div>
+        <div data-panel="fiber" hidden>
+          <table>
+            <tr><th>Característica</th><th>Fibra óptica</th></tr>
+            <tr><td>Alcance sem repetidor</td><td>≈50 km (monomodo: 100 km a 100 Gbps)</td></tr>
+            <tr><td>Taxa</td><td>Dezenas de Tbps possíveis</td></tr>
+            <tr><td>Custo</td><td>Alto na instalação/interfaces; baixo por bit</td></tr>
+            <tr><td>Imunidade a ruído</td><td>Excelente (imune a EMI, surtos, corrosão)</td></tr>
+          </table>
+        </div>
+        <div data-panel="radio" hidden>
+          <table>
+            <tr><th>Característica</th><th>Rádio (terrestre)</th></tr>
+            <tr><td>Alcance sem repetidor</td><td>Longo (omnidirecional; penetra prédios)</td></tr>
+            <tr><td>Taxa</td><td>Limitada pela banda licenciada</td></tr>
+            <tr><td>Custo</td><td>Sem cabos; depende do espectro/licença</td></tr>
+            <tr><td>Imunidade a ruído</td><td>Baixa (interferência, multipath, chuva)</td></tr>
+          </table>
+        </div>
+      </div>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §2.3 (pp. 105–116)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>2.4 Satélites de Comunicação</h2>
+      <p>Um satélite de comunicação é, na forma mais simples, um grande repetidor de micro-ondas no céu. Ele contém vários <strong>transponders</strong>, cada um escutando uma porção do espectro, amplificando o sinal e retransmitindo em outra frequência para evitar interferência — modo de operação chamado <strong>bent pipe</strong> ("cano dobrado"). Satélites mais modernos fazem processamento digital a bordo, regenerando o sinal. Pela lei de Kepler, o período orbital cresce com o raio da órbita; combinado com os <strong>cinturões de Van Allen</strong> (faixas de partículas carregadas que destroem satélites), isso define três regiões seguras: GEO, MEO e LEO.</p>
+
+      <h3>2.4.1 Satélites Geoestacionários (GEO)</h3>
+      <p>A 35.800 km, em órbita equatorial circular, o período é de 24 h e o satélite parece imóvel no céu — não precisa ser rastreado. Arthur C. Clarke previu isso em 1945; o primeiro satélite real, o Telstar, voou em 1962. Para evitar interferência, os <strong>GEO</strong> (Geostationary Earth Orbit) devem ficar a pelo menos 2° de distância no plano equatorial, limitando o total a ~180 posições — alvo de disputas políticas. As principais bandas são C (4/6 GHz), Ku (11/14 GHz, sujeita à chuva) e Ka (20/30 GHz, larga mas com equipamento caro), além de L e S, mais estreitas. Um satélite moderno tem ~40 transponders de ~36 MHz. A manutenção da posição contra a gravidade solar/lunar chama-se <strong>station keeping</strong>; esgotado o combustível (após ~10 anos), o satélite vira lixo. Os feixes podem ser largos ou <strong>spot beams</strong> elípticos cobrindo poucas centenas de km. As <strong>VSATs</strong> (Very Small Aperture Terminals), com antenas de ≤1 m, usam um <em>hub</em> de terra para retransmitir tráfego e têm grande potencial em áreas rurais.</p>
+      <p>A grande limitação do GEO é o atraso: mesmo na velocidade da luz, a viagem de ida e volta introduz latência de 250–300 ms (típico 270 ms; 540 ms com hub). Para comparação, micro-ondas terrestres têm ~3 μs/km e fibra/coax ~5 μs/km. Em compensação, o satélite é meio de difusão (broadcast) inerente — enviar para milhares de estações custa o mesmo que para uma — e o custo independe da distância; daí a necessidade de criptografia, pois "todo mundo escuta tudo".</p>
+
+      <h3>2.4.2 Satélites de Órbita Média (MEO)</h3>
+      <p>Entre os dois cinturões de Van Allen ficam os <strong>MEO</strong> (Medium-Earth Orbit). Vistos da Terra, derivam lentamente em longitude (volta em ~6 horas) e precisam ser rastreados. Têm footprint menor e exigem transmissores menos potentes. Hoje são usados principalmente para navegação, não telecomunicação: a constelação de ~30 satélites <strong>GPS</strong> a ~20.200 km é o exemplo clássico de MEO.</p>
+
+      <h3>2.4.3 Satélites de Órbita Baixa (LEO)</h3>
+      <p>Mais abaixo estão os <strong>LEO</strong> (Low-Earth Orbit). Por se moverem rápido, são necessários muitos satélites para cobertura contínua, mas por estarem perto da Terra exigem pouca potência das estações e têm atraso de poucos ms; o lançamento é mais barato. O <strong>Iridium</strong> (Motorola, 1990) usa 66 satélites a 750 km em órbitas polares, formando seis "colares" que cobrem todo o planeta; a comunicação entre satélites distantes ocorre <em>no espaço</em> (cada satélite relay para quatro vizinhos). Comercialmente foi um fiasco (faliu em 1999, foi revivido em 2001) porque a telefonia celular cresceu enorme nesse meio-tempo; hoje atende marítimo, aviação, exploração de petróleo e regiões remotas. O <strong>Globalstar</strong>, alternativa com 48 LEO, usa o esquema tradicional bent-pipe (comutação em terra), pondo a complexidade no solo, onde é mais fácil de gerenciar. Surgiram também os <strong>CubeSats</strong> — cubos de 10 cm, ≤1 kg, lançáveis por ~US$ 40 mil — barateando o acesso ao espaço.</p>
+
+      <h3>2.4.4 Satélites versus Fibra</h3>
+      <p>Há 25 anos podia-se argumentar que o futuro estava nos satélites; hoje a comunicação dominante é fibra terrestre combinada com rádio celular. Mas os satélites têm nichos que a fibra não atende: (1) <strong>implantação rápida</strong> — críticos para militares e desastres (após o tsunami de 2004, satélites restauraram comunicação em 24 h, e operadoras como a Intelsat alugam capacidade onde for preciso); (2) <strong>locais com infraestrutura precária</strong> — no mar, no deserto ou no Polo Sul, onde o Iridium chega e a Indonésia, com 13.677 ilhas, usa satélite próprio (lançar um satélite saiu mais barato que cabos submarinos); (3) <strong>broadcast</strong> — TV e rádio digitais direto para milhões de receptores domésticos, ou difusão de cotações para milhares de corretoras. A única ressalva é econômica: se o custo de implantar satélites cair muito, não é certo que a fibra vença todos os mercados.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §2.4 (pp. 116–125)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>2.5 Modulação Digital e Multiplexação</h2>
+      <p>Fios e canais sem fio carregam sinais analógicos; para enviar bits, é preciso converter bits em sinais e vice-versa — processo chamado <strong>modulação digital</strong>. Há dois regimes: a <strong>transmissão em banda base</strong> (baseband), que ocupa de 0 até uma frequência máxima e é comum em fios, e a <strong>transmissão em banda passante</strong> (passband), que ocupa uma faixa em torno de uma portadora e é comum em canais sem fio e ópticos. Quando vários sinais compartilham um único meio, falamos em <strong>multiplexação</strong> — por tempo, frequência ou código.</p>
+
+      <h3>2.5.1 Transmissão em Banda Base</h3>
+      <p>A forma mais direta é o <strong>NRZ</strong> (Non-Return-to-Zero): tensão positiva = 1, negativa = 0. Simples, mas raramente usado sozinho, pois tem dois problemas. Primeiro, eficiência de banda: precisa de ~B/2 Hz para B bits/s; usando mais níveis (4 tensões = 2 bits por <strong>símbolo</strong>) reduz a banda — daí a distinção entre <em>taxa de símbolos</em> (baud) e <em>taxa de bits</em>. Segundo, recuperação de relógio: longas sequências de 0s ou 1s deixam o receptor sem transições para se sincronizar. Soluções incluem a <strong>codificação Manchester</strong> (XOR do dado com o relógio — garante transição a cada bit, mas dobra a banda; usada na Ethernet clássica), o <strong>NRZI</strong> (1 = transição, 0 = sem transição; usado no USB), o código <strong>4B/5B</strong> (mapeia 4 bits em 5 evitando longas sequências de 0s, com só 25% de overhead) e o <strong>scrambling</strong> (XOR com sequência pseudoaleatória, sem overhead). Sinais <strong>balanceados</strong> (tanta tensão positiva quanto negativa, média zero — como o <strong>AMI</strong>/bipolar e o 8B/10B) eliminam a componente DC, que canais com transformadores atenuam.</p>
+
+      <h3>2.5.2 Transmissão em Banda Passante</h3>
+      <p>Para deslocar o sinal para uma faixa que não começa em zero, modula-se uma <strong>portadora</strong> variando sua amplitude (<strong>ASK</strong>, Amplitude Shift Keying), frequência (<strong>FSK</strong>, Frequency Shift Keying) ou fase (<strong>PSK</strong>, Phase Shift Keying). O <strong>BPSK</strong> usa duas fases (1 bit/símbolo); o <strong>QPSK</strong> usa quatro fases (2 bits/símbolo). Combinando amplitude e fase chega-se ao <strong>QAM</strong> (Quadrature Amplitude Modulation): o QAM-16 transmite 4 bits/símbolo e o QAM-64, 6 bits/símbolo. Os pontos válidos de amplitude/fase formam um <strong>diagrama de constelação</strong>. Para que um pequeno ruído não cause muitos erros de bit, usa-se o <strong>código Gray</strong>, mapeando símbolos vizinhos para que difiram em apenas 1 bit.</p>
+
+      <h3>2.5.3 Multiplexação por Divisão de Frequência (FDM)</h3>
+      <p>Como instalar uma linha de alta banda custa quase o mesmo que uma de baixa banda (o custo é cavar a vala), a multiplexação compartilha linhas entre muitos sinais. O <strong>FDM</strong> divide o espectro em faixas de frequência, cada usuário com posse exclusiva de uma banda. O rádio AM ilustra o FDM. Entre canais coloca-se uma <strong>banda de guarda</strong> (guard band) para evitar interferência. Uma variante eficiente é o <strong>OFDM</strong> (Orthogonal FDM), que divide a banda em muitas subportadoras ortogonais sobrepostas — usado em 802.11, redes a cabo e celular 4G.</p>
+
+      <h3>2.5.4 Multiplexação por Divisão de Tempo (TDM)</h3>
+      <p>No <strong>TDM</strong>, os usuários se revezam (round-robin), cada um recebendo toda a banda por um curto intervalo (<strong>time slot</strong>). Os fluxos devem estar sincronizados no tempo, com pequenos <strong>tempos de guarda</strong>. É amplamente usado em redes telefônica e celular. Não confundir com <strong>STDM</strong> (Statistical TDM), em que os fluxos contribuem conforme a demanda estatística, não num cronograma fixo — comutação de pacotes por outro nome.</p>
+
+      <h3>2.5.5 Multiplexação por Divisão de Código (CDM/CDMA)</h3>
+      <p>O <strong>CDMA</strong> funciona de modo completamente diferente: cada estação transmite o tempo todo, em todo o espectro, e as transmissões simultâneas são separadas por teoria de códigos. A analogia é uma sala de aeroporto: TDM são pares de pessoas se revezando para falar; FDM são pares falando em tons diferentes; CDMA são pares falando ao mesmo tempo em <em>idiomas diferentes</em>, cada um focando no seu idioma e tratando o resto como ruído.</p>
+      <p>Cada intervalo de bit é dividido em <em>m</em> intervalos curtos chamados <strong>chips</strong> (tipicamente 64 ou 128 chips/bit). Cada estação recebe uma sequência de chips única — uma <strong>chip sequence</strong> de <em>m</em> bits, escrita em notação bipolar (−1, +1). Para transmitir 1, a estação envia sua sequência; para transmitir 0, envia a negação. As sequências são <strong>ortogonais</strong> entre si (produto interno normalizado = 0), geradas por <strong>códigos de Walsh</strong>. Quando várias estações transmitem ao mesmo tempo, os sinais somam-se linearmente no canal. Para recuperar o bit de uma estação, o receptor calcula o produto interno normalizado do sinal recebido com a sequência daquela estação: os termos das outras estações se anulam pela ortogonalidade, restando apenas o bit desejado. É exatamente "falar em francês". O CDMA foi muito implantado em redes celulares a partir dos anos 1990 e também é usado em satélites e GPS; uma limitação prática é supor que todos os chips chegam sincronizados, o que não vale em redes celulares (daí o CDMA assíncrono).</p>
+
+      <div class="widget" id="mux-toggle">
+        <h4>Multiplexação: FDM vs TDM</h4>
+        <p style="font-size:.9rem;color:var(--muted);margin-top:0">Três usuários compartilham um mesmo canal. Alterne entre dividir por <strong>frequência</strong> (cada um tem sempre sua faixa) e por <strong>tempo</strong> (cada um usa toda a banda, mas só no seu slot).</p>
+        <button id="mux-btn">Mostrar: FDM (por frequência)</button>
+        <div id="mux-grid" style="margin-top:1rem"></div>
+        <p id="mux-explain" style="font-size:.92rem;color:var(--muted)"></p>
+      </div>
+      <style>
+        #mux-grid{display:grid;gap:4px}
+        #mux-grid .cell{padding:.55rem .4rem;text-align:center;border-radius:4px;font-family:'Helvetica Neue',Arial,sans-serif;font-size:.85rem;color:#08211e;font-weight:bold}
+        #mux-grid .axis{color:var(--muted);font-weight:normal;background:transparent!important;font-style:italic}
+        #mux-grid .u1{background:var(--accent)} #mux-grid .u2{background:var(--accent-2)} #mux-grid .u3{background:#c77dba}
+      </style>
+      <script>
+      (function(){
+        var btn=document.getElementById('mux-btn'),grid=document.getElementById('mux-grid'),exp=document.getElementById('mux-explain');
+        var mode='fdm';
+        function render(){
+          grid.style.gridTemplateColumns='80px repeat(6,1fr)';
+          var html='';
+          if(mode==='fdm'){
+            // rows = frequency bands (each user a band), columns = time
+            var users=['u3','u2','u1'],labels=['Faixa 3 (Usuário C)','Faixa 2 (Usuário B)','Faixa 1 (Usuário A)'];
+            for(var r=0;r<3;r++){
+              html+='<div class="cell axis">'+labels[r]+'</div>';
+              for(var c=0;c<6;c++)html+='<div class="cell '+users[r]+'">'+['C','B','A'][r]+'</div>';
+            }
+            html+='<div class="cell axis"></div>';
+            for(var c=0;c<6;c++)html+='<div class="cell axis">→ tempo</div>';
+            exp.textContent='FDM: cada usuário ocupa sua faixa de frequência o tempo todo, em paralelo. Bandas de guarda separam as faixas.';
+            btn.textContent='Mostrar: TDM (por tempo)';
+          } else {
+            // single row, columns = time slots cycling A,B,C
+            html+='<div class="cell axis">Banda inteira</div>';
+            var seq=['u1','u2','u3','u1','u2','u3'],lab=['A','B','C','A','B','C'];
+            for(var c=0;c<6;c++)html+='<div class="cell '+seq[c]+'">'+lab[c]+'</div>';
+            html+='<div class="cell axis"></div>';
+            for(var c=0;c<6;c++)html+='<div class="cell axis">slot '+(c+1)+'</div>';
+            exp.textContent='TDM: cada usuário usa toda a banda, mas só no seu slot de tempo, revezando-se em round-robin. Tempos de guarda separam os slots.';
+            btn.textContent='Mostrar: FDM (por frequência)';
+          }
+          grid.innerHTML=html;
+        }
+        btn.addEventListener('click',function(){mode=(mode==='fdm')?'tdm':'fdm';render();});
+        render();
+      })();
+      </script>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §2.5 (pp. 125–138)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>2.6 A Rede Telefônica Pública Comutada (PSTN)</h2>
+      <p>A <strong>PSTN</strong> (Public Switched Telephone Network) foi projetada há décadas com um objetivo completamente diferente: transmitir a voz humana de forma reconhecível. O fator limitante para redes de dados é a "última milha" (o <strong>local loop</strong>) pela qual o cliente se conecta — não os troncos e comutadores internos, que há muito são digitais e de alta capacidade.</p>
+
+      <h3>2.6.1 Estrutura do Sistema Telefônico</h3>
+      <p>Logo após Bell patentear o telefone (1876), ficou claro que conectar cada telefone a todos os outros era inviável. A solução foi a <strong>estação central</strong> (end office), à qual cada cliente se liga por dois fios de cobre — o local loop, de 1 a 10 km. Quando dois assinantes da mesma estação se falam, o comutador estabelece uma conexão direta entre seus loops. Para chamadas mais distantes, surgem os <strong>toll offices</strong> (ligados por <em>toll connecting trunks</em>) e, no topo, os <strong>intertoll trunks</strong> de alta banda. O sistema tem, portanto, três grandes componentes: (1) os <em>local loops</em> (pares trançados analógicos até casas), (2) os <em>troncos</em> (enlaces de fibra digital entre estações) e (3) as <em>estações comutadoras</em>.</p>
+
+      <h3>2.6.2 A Política dos Telefones</h3>
+      <p>Por décadas, o Bell System (AT&amp;T) detinha o monopólio nos EUA. Em 1º de janeiro de 1984, a AT&amp;T foi dividida em AT&amp;T Long Lines e 23 <strong>BOCs</strong> (Bell Operating Companies). O resultado, definido no <strong>MFJ</strong> (Modified Final Judgment), introduziu uma divisão técnica fundamental: o país foi partido em ~164 <strong>LATAs</strong> (Local Access and Transport Areas), cada uma com uma <strong>LEC</strong> (Local Exchange Carrier) com monopólio local, enquanto o tráfego entre LATAs passou a ser dos <strong>IXCs</strong> (IntereXchange Carriers), conectados via <strong>POPs</strong> (Points of Presence). A lei de telecomunicações de 1996 reabriu a competição entre operadoras de cabo, longa distância e celular, e instituiu a <strong>portabilidade numérica</strong>.</p>
+
+      <h3>2.6.3 O Local Loop: Modems, ADSL e Fibra</h3>
+      <p>Um <strong>modem</strong> (modulador-demodulador) converte bits em sinal analógico para o local loop e vice-versa. A linha de voz é limitada a ~3100 Hz, quatro ordens de grandeza abaixo da Ethernet. O teorema de Nyquist limita os modems a ~6000 baud; usando constelações maiores com correção de erro (<strong>TCM</strong>, Trellis Coded Modulation), padrões como V.32, V.34 e V.34 bis chegaram a 33.600 bps — o limite de Shannon para o sistema telefônico com dois local loops ruidosos. Os modems de "56 kbps" (V.90/V.92) contornam isso porque um dos lados (o ISP) tem alimentação digital direta da estação, eliminando um dos loops ruidosos: 56 kbps downstream e 33,6/48 kbps upstream.</p>
+      <p>O <strong>ADSL</strong> (Asymmetric DSL) reaproveita o local loop de cobre, mas conecta-o a um comutador <em>sem</em> o filtro de 3100 Hz, liberando ~1,1 MHz de banda — a verdadeira capacidade física do par trançado. Esse espectro é dividido em 256 canais de 4312,5 Hz (esquema OFDM, chamado <strong>DMT</strong>, Discrete MultiTone): o canal 0 fica com o POTS (Plain Old Telephone Service), um canal para controle upstream, um para downstream, e os demais para dados de usuário — a maioria alocada ao downstream (daí o "A" de assimétrico). A capacidade cai rapidamente com a distância à estação. O equipamento inclui um <strong>NID</strong> (Network Interface Device) e um <em>splitter</em> na casa do cliente, e um <strong>DSLAM</strong> (DSL Access Multiplexer) na estação. As gerações G.dmt (8 Mbps), ADSL2 (12 Mbps) e ADSL2+ (24 Mbps) elevaram as taxas.</p>
+      <p>Onde se instala fibra até a casa, fala-se em <strong>FttH</strong> (Fiber to the Home). O local loop de fibra é <em>passivo</em> (sem equipamento alimentado entre casa e estação), o que reduz custo e aumenta a confiabilidade. Geralmente uma única fibra atende um grupo de até 100 casas, com divisores ópticos (no downstream) e combinadores (no upstream) — arquitetura chamada <strong>PON</strong> (Passive Optical Network), em variantes GPON (ITU) e EPON (IEEE), com comprimentos de onda separados para cada direção e um processo de <em>ranging</em> para sincronizar as transmissões upstream das casas.</p>
+
+      <h3>2.6.4 Troncos e Multiplexação</h3>
+      <p>Os troncos são digitais e carregam milhões de chamadas simultâneas via TDM e FDM. A voz é digitalizada na estação por um <strong>codec</strong> que faz 8000 amostras/s (uma a cada 125 μs, pelo teorema de Nyquist sobre 4 kHz), cada amostra quantizada em 8 bits — o <strong>PCM</strong> (Pulse Code Modulation), que dá a taxa padrão de 64 kbps por canal de voz. A quantização usa escala logarítmica (<em>companding</em>): μ-law na América do Norte/Japão, A-law na Europa (norma ITU G.711).</p>
+      <p>O TDM sobre PCM agrupa chamadas em portadoras. Na América do Norte/Japão, o <strong>T1</strong> multiplexa 24 canais de voz em quadros de 193 bits a cada 125 μs (1,544 Mbps); na Europa, o <strong>E1</strong> usa 32 canais (2,048 Mbps). T1 se agrupa em T2, T3, T4 (hierarquia digital). Para fibra, o padrão mundial é o <strong>SONET</strong> (Synchronous Optical NETwork) / <strong>SDH</strong> (Synchronous Digital Hierarchy): um sistema TDM síncrono, quadro básico de 810 bytes a cada 125 μs (STS-1/OC-1 = 51,84 Mbps), com a hierarquia OC-3, OC-12, OC-48… chegando a dezenas de Gbps. Para a fibra, a versão de FDM é a <strong>WDM</strong> (Wavelength Division Multiplexing) — vários comprimentos de onda ("cores") numa só fibra; com muitos canais bem próximos chama-se <strong>DWDM</strong> (Dense WDM), capaz de mover Tbps por fibra.</p>
+
+      <h3>2.6.5 Comutação</h3>
+      <p>A rede usa duas técnicas. Na <strong>comutação de circuitos</strong> (tradicional na telefonia), um caminho físico dedicado é reservado fim a fim <em>antes</em> de qualquer dado trafegar; o setup pode levar segundos, mas depois o atraso é só o de propagação (~5 ms/1000 km) e não há congestionamento nem busy signal durante a chamada — porém a banda fica reservada mesmo sem tráfego (desperdício). Na <strong>comutação de pacotes</strong> (das redes de dados e do VoIP), pacotes seguem assim que estão prontos, via store-and-forward, sem caminho fixo: aproveitam melhor a banda, toleram falhas (roteiam ao redor de comutadores mortos) e impõem limite ao tamanho de pacote (bom para tráfego interativo), ao custo de atraso de fila e possível congestionamento. O trade-off central é garantia de serviço com desperdício <em>versus</em> eficiência sem garantia.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §2.6 (pp. 138–164)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>2.7 O Sistema de Telefonia Móvel</h2>
+      <p>O telefone fixo, ainda que ganhe fibra de ponta a ponta, não atende quem está em movimento. A telefonia móvel passou por três gerações: <strong>1G</strong> (voz analógica), <strong>2G</strong> (voz digital) e <strong>3G</strong> (voz e dados digitais). Todas herdam do design celular três ideias: dividir a área em <strong>células</strong>, reutilizar frequências em células não adjacentes e mover o usuário entre células com <strong>handoff</strong>. Decisões políticas e de mercado tiveram grande impacto: os EUA tinham um sistema analógico único nacional, enquanto na Europa cada país fez o seu (um fiasco) — lição que levou à padronização do GSM.</p>
+
+      <h3>2.7.1 Primeira Geração (1G): Voz Analógica</h3>
+      <p>Os primeiros radiotelefones (1946, St. Louis) usavam um transmissor único e potente no topo de um prédio, com um só canal e operação <em>push-to-talk</em>. O <strong>IMTS</strong> (Improved Mobile Telephone System) acrescentou frequências separadas para enviar e receber, mas com poucos canais e células enormes, era impraticável.</p>
+      <p>A virada veio com o <strong>AMPS</strong> (Advanced Mobile Phone System, 1982). A ideia-chave do celular é dividir a região em <strong>células</strong> (10–20 km no AMPS), cada uma usando um conjunto de frequências <em>não</em> usado nas células vizinhas. Como a mesma frequência pode ser reutilizada em células distantes, a capacidade do sistema cresce ao menos uma ordem de grandeza, e células menores exigem menos potência (aparelhos menores e baratos). As células agrupam-se em conjuntos de sete, com um "buffer" de duas células entre reusos da mesma frequência. Quando a área lota, divide-se em <strong>microcélulas</strong>. No centro de cada célula há uma <strong>estação base</strong>, todas ligadas a um <strong>MSC</strong> (Mobile Switching Center / MTSO), o cérebro do sistema. O AMPS usa FDM (<strong>FDD</strong>, Frequency Division Duplex) com 832 canais full-duplex de 30 kHz, divididos em canais de controle, <em>paging</em> (a base avisa o celular de chamadas a receber), acesso (setup) e voz.</p>
+      <p>O <strong>handoff</strong> é o mecanismo central da mobilidade: quando o celular sai de uma célula, a estação base nota o sinal enfraquecendo e pergunta às bases vizinhas quanta potência recebem dele; o MSC transfere a "posse" para a célula de sinal mais forte e instrui o celular a mudar de canal. No AMPS, o handoff leva ~300 ms e é gerenciado inteiramente pelo MSC, sem ajuda do aparelho. Já o <strong>paging</strong> de chamadas recebidas: a base envia, no canal de paging, algo como "Unidade 14, você está aí?"; o celular responde e é direcionado a um canal de voz, que então toca.</p>
+
+      <h3>2.7.2 Segunda Geração (2G): Voz Digital</h3>
+      <p>O 2G é digital, o que traz ganhos de capacidade (voz comprimida), segurança (criptografia, fim do <em>scanning</em> de chamadas) e novos serviços (mensagens de texto). Sem padronização mundial, surgiram vários sistemas; três se difundiram: <strong>D-AMPS</strong> (versão digital do AMPS, FDM+TDM, IS-54/IS-136), <strong>GSM</strong> (Global System for Mobile communications, FDM+TDM, o dominante mundial) e <strong>CDMA</strong> (IS-95, baseado em CDMA puro — não venceu como 2G, mas virou a base técnica do 3G).</p>
+      <p>No <strong>GSM</strong>, o aparelho divide-se em <em>handset</em> e <strong>cartão SIM</strong> (Subscriber Identity Module), um chip removível com a identidade e os segredos do assinante — trocar o SIM transfere a linha para outro aparelho. A arquitetura tem estações base controladas por um <strong>BSC</strong> (Base Station Controller, que cuida do rádio e do handoff), ligadas a um <strong>MSC</strong> que roteia chamadas para a PSTN. Dois bancos de dados rastreiam a localização: o <strong>VLR</strong> (Visitor Location Register, celulares na área atual) e o <strong>HLR</strong> (Home Location Register, última posição conhecida de cada celular). O GSM é FDD com canais de 200 kHz (vs 30 kHz do AMPS), cada canal dividido por TDM em 8 slots de tempo: ~992 canais teóricos por célula, com taxa bruta de 270.833 bps por canal dividida entre 8 usuários, restando ~24,7 kbps por usuário (13 kbps de voz após correção de erro). O GSM define ainda o <strong>broadcast control channel</strong>, o <em>dedicated control channel</em> (atualização de localização, registro, setup) e o <em>common control channel</em> com seus subcanais de paging, acesso aleatório e concessão de acesso. Diferentemente do AMPS, o GSM usa <strong>MAHO</strong> (Mobile Assisted HandOff): nos slots ociosos, o próprio celular mede o sinal de bases vizinhas e informa o BSC, que decide o handoff.</p>
+
+      <h3>2.7.3 Terceira Geração (3G): Voz e Dados Digitais</h3>
+      <p>O 3G é sobre voz <em>e</em> dados. A ITU traçou o plano <strong>IMT-2000</strong> (1992) prevendo voz de alta qualidade, mensagens, multimídia e acesso à Internet, idealmente com uma tecnologia única mundial e roaming via satélite — visão otimista demais (o "2000" não se cumpriu em ano, frequência nem taxa). Após a depuração do mercado, restaram dois sistemas, ambos baseados em CDMA de banda larga: o <strong>WCDMA</strong> (Wideband CDMA, canais de 5 MHz, empurrado pela Europa como <strong>UMTS</strong>) e o <strong>CDMA2000</strong> (canais de 1,25 MHz, da Qualcomm). A diferença é mais política do que técnica.</p>
+      <p>Fazer CDMA funcionar no celular exige mais do que o CDMA <em>síncrono</em> básico (em que as sequências de chips são exatamente ortogonais e começam juntas, como na transmissão da base para os celulares). Os celulares transmitindo para a base chegam com offsets diferentes, sem garantia de ortogonalidade; usam-se então <strong>sequências pseudoaleatórias</strong> longas, com baixa <em>cross-correlation</em> em qualquer offset (CDMA assíncrono) e <em>auto-correlation</em> alta só em offset zero (permite "travar" no início da transmissão desejada). É essencial controlar a potência de transmissão dos celulares (feedback ~1500 vezes/s, potência inversa ao sinal recebido da base) para que um sinal forte não soterre um fraco — é essa interferência que limita a capacidade do CDMA.</p>
+      <p>O CDMA tem três vantagens no celular: (1) aproveita os <strong>silêncios</strong> da conversa (a linha só é usada ~40% do tempo) simplesmente não transmitindo, o que reduz interferência e permite mais chamadas simultâneas — algo impossível com TDM/FDM, que não reatribuem slots rápido o bastante; (2) <strong>reutiliza a mesma frequência em todas as células</strong>, eliminando o planejamento de frequências e facilitando <strong>antenas setoriais</strong> direcionais; (3) facilita o <strong>soft handoff</strong>, em que a nova base adquire o celular <em>antes</em> de a antiga liberá-lo (sem perda de continuidade) — contraste com o <strong>hard handoff</strong> dos sistemas FDM, em que a antiga larga antes de a nova adquirir. Como passos evolutivos, há o "2,5G" com <strong>EDGE</strong> (GSM com mais bits por símbolo), no caminho para WCDMA, e o rumo ao 4G/<strong>LTE</strong> e ao WiMAX (802.16).</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §2.7 (pp. 164–179)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>2.8 Televisão a Cabo</h2>
+      <p>A TV a cabo nasceu no fim dos anos 1940 como <strong>CATV</strong> (Community Antenna Television): uma grande antena no topo de uma colina captava o sinal de TV do ar, um amplificador (o <strong>headend</strong>) o reforçava e um cabo coaxial o distribuía às casas, em sentido único. Com a chegada de canais exclusivos de cabo (HBO, 1974) e a compra de sistemas por grandes corporações, surgiu a necessidade de interligar sistemas de cidades distantes — analogia direta ao que ocorrera na telefonia 80 anos antes, ao conectar estações isoladas para permitir chamadas de longa distância.</p>
+      <p>Os troncos entre cidades foram trocados por fibra de alta banda, dando origem à arquitetura <strong>HFC</strong> (Hybrid Fiber Coax): fibra nos trechos longos, coaxial até as casas, com conversores eletro-ópticos chamados <strong>fiber nodes</strong> na interface. Como a banda da fibra é muito maior que a do coax, um fiber node alimenta vários cabos coaxiais (tipicamente 500–2000 casas por segmento). Para oferecer Internet, foi preciso substituir os amplificadores unidirecionais por bidirecionais (suportando upstream) e transformar o headend num sistema digital inteligente com interface de fibra para um ISP — frequentemente rebatizado de <strong>CMTS</strong> (Cable Modem Termination System). A diferença estrutural marcante frente ao ADSL é que, na vizinhança, <em>um único cabo é compartilhado por muitas casas</em> (meio compartilhado), enquanto na telefonia cada casa tem seu local loop privado: baixar um arquivo grande no cabo pode tirar banda dos vizinhos, o que não acontece no ADSL ponto a ponto.</p>
+      <p>A coexistência de TV e Internet no mesmo cabo se apoia em FDM. Na América do Norte, os canais de TV ocupam 54–550 MHz (canais de 6 MHz; na Europa, 6–8 MHz, PAL/SECAM). Como toda a TV é downstream, a solução foi alocar os <strong>canais upstream</strong> na faixa baixa de 5–42 MHz e os <strong>downstream</strong> na faixa alta acima de 550 MHz (cabos modernos chegam a 750 MHz ou mais) — gerando uma assimetria natural (há mais espectro disponível acima da TV do que abaixo), conveniente porque a maioria dos usuários consome mais downstream.</p>
+      <p>O acesso exige um <strong>cable modem</strong> com duas interfaces (computador via Ethernet/USB; rede de cabo). Para evitar modems proprietários e travar o cliente, criou-se o padrão <strong>DOCSIS</strong> (Data Over Cable Service Interface Specification; versão 1.0 em 1997, 2.0 em 2001, 3.0 em 2006; variante europeia EuroDOCSIS). O cabo usa <em>todos</em> os esquemas de multiplexação: FDM (canais de 6/8 MHz), TDM e CDMA. Cada canal downstream de 6 MHz é modulado em QAM-64 (~36 Mbps) ou QAM-256 (~39 Mbps) sem contenção, pois só há um emissor (o headend). O upstream, mais ruidoso e compartilhado, usa modulação mais conservadora (QPSK a QAM-128) e TDM dividido em <strong>minislots</strong>; como vários modems podem receber o mesmo minislot, há contenção, resolvida por CDMA ou por um algoritmo que é, essencialmente, <em>slotted ALOHA com backoff exponencial binário</em> (a Ethernet não pode ser usada no cabo porque as estações não conseguem escutar o meio). O modem descobre sua distância ao headend por <strong>ranging</strong> para acertar o tempo dos minislots.</p>
+      <p><strong>ADSL versus cabo:</strong> os dois usam fibra no backbone e diferem na borda (coax compartilhado vs par trançado dedicado). A capacidade teórica do coax é centenas de vezes maior que a do par trançado, mas boa parte é gasta com TV, e a capacidade efetiva do cabo despenca quando muitos vizinhos estão ativos (imprevisibilidade), ao passo que no ADSL cada usuário tem conexão dedicada e estável. O ADSL é inerentemente mais seguro (ponto a ponto; o cabo exige criptografia, pois o vizinho vê os pacotes) e a rede telefônica é mais confiável (energia de reserva). A conclusão de Tanenbaum: ADSL e cabo são mais parecidos do que diferentes, com serviço — e, com a competição, preços — comparáveis.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §2.8 (pp. 179–186)</p>
+    </section>
+
+    <section class="conclusion">
+      <h2>Conclusão</h2>
+      <p>A camada física é a fundação sobre a qual toda rede é construída. Dois limites teóricos governam qualquer canal: o de <strong>Nyquist</strong>, para canais sem ruído (a taxa depende da banda e do número de níveis de sinal), e o de <strong>Shannon</strong>, para canais ruidosos (a capacidade depende da banda e da SNR). Na prática, o menor dos dois é que amarra a taxa.</p>
+      <p>Os meios de transmissão dividem-se em <em>guiados</em> — par trançado, coaxial e fibra óptica, esta última com banda praticamente ilimitada e a clara vencedora para enlaces longos — e <em>não guiados</em> — rádio, micro-ondas, infravermelho, lasers e satélites (GEO, MEO, LEO), cada satélite com seu nicho onde a fibra não chega. Para transformar bits em sinais usam-se a modulação em banda base (códigos de linha) e em banda passante (ASK/FSK/PSK/QAM); para compartilhar um canal, a multiplexação por tempo (TDM), frequência (FDM/OFDM/WDM) ou código (CDMA).</p>
+      <p>Esses princípios se materializam em três grandes sistemas: a <strong>PSTN</strong> (local loops, troncos digitais com PCM/SONET, comutação de circuitos vs pacotes, e o ADSL/FttH na última milha); a <strong>telefonia móvel</strong> (células com reuso de frequência e handoff, de 1G analógico a 2G GSM e 3G WCDMA/CDMA2000); e a <strong>TV a cabo</strong> (HFC, alocação de espectro upstream/downstream, DOCSIS e o caráter de meio compartilhado que a distingue do ADSL).</p>
+    </section>
+    <section class="exercises">
+      <h2>Exercícios</h2>
+
+      <div class="quiz" data-quiz>
+        <p class="question">1. Um canal sem ruído de 4 kHz é amostrado a cada 1 ms. Qual a taxa máxima de dados se forem usados sinais binários (2 níveis)?</p>
+        <ul class="options">
+          <li><button data-correct>8000 bps</button></li>
+          <li><button>4000 bps</button></li>
+          <li><button>16000 bps</button></li>
+          <li><button>2000 bps</button></li>
+        </ul>
+        <div class="explanation">Pelo teorema de Nyquist, taxa = 2B·log₂V = 2 × 4000 × log₂(2) = 8000 × 1 = 8000 bps. Amostrar a cada 1 ms equivale a 1000 amostras/s, mas Nyquist permite até 2B = 8000 amostras/s; a fórmula com B = 4 kHz e V = 2 dá 8000 bps.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">2. Um canal de 3 kHz com SNR de 20 dB transporta, no máximo, aproximadamente quantos bits/s (limite de Shannon)?</p>
+        <ul class="options">
+          <li><button data-correct>≈ 20 kbps</button></li>
+          <li><button>≈ 3 kbps</button></li>
+          <li><button>≈ 60 kbps</button></li>
+          <li><button>ilimitado, pois depende só dos níveis</button></li>
+        </ul>
+        <div class="explanation">SNR de 20 dB significa S/N = 10^(20/10) = 100. C = B·log₂(1 + S/N) = 3000 × log₂(101) ≈ 3000 × 6,66 ≈ 19,98 kbps. Use a calculadora Nyquist &amp; Shannon da §2.1 para conferir.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">3. Por que, em enlaces de longa distância, a fibra óptica costuma vencer o cobre?</p>
+        <ul class="options">
+          <li><button data-correct>Banda muito maior, atenuação baixa (repetidores a ~50 km vs ~5 km) e imunidade a EMI/surtos</button></li>
+          <li><button>Porque a fibra é bidirecional numa única via, dispensando duas fibras</button></li>
+          <li><button>Porque interfaces ópticas são mais baratas que as elétricas</button></li>
+          <li><button>Porque a fibra não sofre dispersão cromática</button></li>
+        </ul>
+        <div class="explanation">A fibra tem banda na casa de Tbps, baixa atenuação (menos repetidores), imunidade a interferência eletromagnética, surtos e corrosão, além de ser leve e difícil de grampear. As demais alternativas são falsas: a fibra é unidirecional (exige duas fibras/duas faixas), suas interfaces são mais caras e ela sofre, sim, dispersão cromática.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">4. No CDMA, por que múltiplas estações conseguem transmitir simultaneamente na mesma faixa de frequência sem se anular?</p>
+        <ul class="options">
+          <li><button data-correct>Cada estação usa uma sequência de chips ortogonal; o receptor faz o produto interno com a sequência desejada e os demais termos se cancelam</button></li>
+          <li><button>Cada estação recebe um slot de tempo exclusivo</button></li>
+          <li><button>Cada estação recebe uma sub-banda de frequência exclusiva</button></li>
+          <li><button>As estações revezam-se por backoff exponencial</button></li>
+        </ul>
+        <div class="explanation">É a ortogonalidade das chip sequences (códigos de Walsh): S·T = 0 para sequências distintas e S·S = 1. Ao correlacionar o sinal somado com a sequência de uma estação, as contribuições das outras zeram. Slots de tempo seriam TDM; sub-bandas seriam FDM.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">5. Explique a diferença entre FDM, TDM e CDMA usando a analogia da sala de aeroporto de Tanenbaum.</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">TDM = pares de pessoas <em>revezando-se</em> para falar (cada um usa o canal todo, mas só no seu intervalo de tempo). FDM = pares falando ao mesmo tempo em <em>tons diferentes</em> (cada um numa faixa de frequência própria, em paralelo). CDMA = todos os pares falando ao mesmo tempo, mas em <em>idiomas diferentes</em>; cada ouvinte foca no seu idioma e trata os demais como ruído (sequências de chips ortogonais). Experimente o widget "Multiplexação: FDM vs TDM" da §2.5 para visualizar os dois primeiros.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">6. Descreva a hierarquia de comutação da PSTN para uma chamada de longa distância, do telefone à conexão fim a fim.</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">O telefone liga-se por dois fios de cobre (o <em>local loop</em>) à <em>estação central</em> (end office). Se o destino está em outra estação, a chamada sobe para um <em>toll office</em> via <em>toll connecting trunk</em>; entre toll offices, usam-se <em>intertoll trunks</em> de alta banda (e, possivelmente, <em>intermediate switching offices</em>). No outro extremo, o caminho desce simetricamente: intertoll trunk → toll office → toll connecting trunk → end office → local loop → telefone do destinatário. Os troncos são digitais (PCM/TDM, SONET); só os local loops permanecem analógicos.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">7. O que é <em>handoff</em> em redes celulares? Diferencie soft handoff de hard handoff e explique por que o GSM usa MAHO.</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">Handoff é a transferência de uma chamada em andamento de uma célula para outra quando o usuário se move e o sinal da célula atual enfraquece. No <em>hard handoff</em> (típico de FDM/AMPS), a base antiga libera a chamada <em>antes</em> de a nova adquiri-la — se a nova não conseguir um canal, a chamada cai. No <em>soft handoff</em> (facilitado pelo CDMA, que reusa todas as frequências em todas as células), a nova base adquire o celular <em>antes</em> de a antiga liberá-lo, sem perda de continuidade. O GSM usa <strong>MAHO</strong> (Mobile Assisted HandOff): nos slots TDM ociosos, o próprio aparelho mede o sinal das bases vizinhas e reporta ao BSC, que decide o momento do handoff — diferente do AMPS, onde o MSC gerencia tudo sem ajuda do aparelho.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">8. Sobre satélites de comunicação, qual afirmação é correta?</p>
+        <ul class="options">
+          <li><button data-correct>GEO ficam a ~35.800 km com latência de ida e volta de ~270 ms; LEO ficam baixos, com latência de poucos ms, mas exigem muitos satélites</button></li>
+          <li><button>LEO têm a maior latência porque se movem muito rápido</button></li>
+          <li><button>MEO são usados principalmente para telefonia, como o Iridium</button></li>
+          <li><button>GEO precisam ser rastreados constantemente porque se movem no céu</button></li>
+        </ul>
+        <div class="explanation">GEO (35.800 km, período 24 h) parecem imóveis (não precisam de rastreio), mas a distância impõe latência de ~270 ms. LEO ficam baixos: latência de poucos ms, porém exigem dezenas de satélites para cobertura contínua (ex.: Iridium, 66 satélites a 750 km). MEO são usados sobretudo para navegação (GPS), não telefonia; o Iridium é LEO.</div>
+      </div>
+    </section>
+    <section class="bibliography">
+      <h2>Bibliografia</h2>
+      <ul>
+        <li>TANENBAUM, A. S.; WETHERALL, D. J. <em>Computer Networks</em>. 5ª ed. Boston: Pearson/Prentice Hall, 2011. Capítulo 2 — The Physical Layer (pp. 89–192).</li>
+        <li>KUROSE, J. F.; ROSS, K. W. <em>Computer Networking: A Top-Down Approach</em>. 7ª ed. Pearson, 2017. (Capítulo 1, meios físicos e enlaces de acesso.)</li>
+        <li>SHANNON, C. E. "A Mathematical Theory of Communication". <em>Bell System Technical Journal</em>, vol. 27, 1948. Disponível em: <a href="https://people.math.harvard.edu/~ctm/home/text/others/shannon/entropy/entropy.pdf">https://people.math.harvard.edu/~ctm/home/text/others/shannon/entropy/entropy.pdf</a></li>
+        <li>Cloudflare Learning Center. "What is fiber optic internet?" Disponível em: <a href="https://www.cloudflare.com/learning/network-layer/what-is-fiber-optic-internet/">https://www.cloudflare.com/learning/network-layer/what-is-fiber-optic-internet/</a></li>
+        <li>Wikipedia. "Shannon–Hartley theorem". Disponível em: <a href="https://en.wikipedia.org/wiki/Shannon%E2%80%93Hartley_theorem">https://en.wikipedia.org/wiki/Shannon%E2%80%93Hartley_theorem</a></li>
+        <li>CableLabs. "DOCSIS Technology". Disponível em: <a href="https://www.cablelabs.com/technologies/docsis">https://www.cablelabs.com/technologies/docsis</a></li>
+        <li>ETSI. "Mobile technologies GSM". Disponível em: <a href="https://www.etsi.org/technologies/mobile/2g">https://www.etsi.org/technologies/mobile/2g</a></li>
+      </ul>
+    </section>
+    <nav class="chapter-nav">
+      <a href="cap1.html">← Capítulo anterior</a>
+      <a href="cap3.html">Próximo capítulo →</a>
+    </nav>
+  </main>
+  <script src="../assets/widgets.js"></script>
+</body>
+</html>
