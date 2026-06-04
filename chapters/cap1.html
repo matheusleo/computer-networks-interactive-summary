@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Capítulo 1 — Introdução | Redes de Computadores</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <style>
+    /* Estilos específicos dos widgets do Capítulo 1 (usam as variáveis de styles.css) */
+    .tab-buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+    .tab-buttons button { margin-top: 0; opacity: .55; }
+    .tab-buttons button.active { opacity: 1; outline: 2px solid var(--accent-2); }
+    .layer-stack { display: flex; flex-direction: column; gap: .35rem; }
+    .layer-stack .layer-row {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px;
+      padding: .55rem .8rem; cursor: pointer; font-family: 'Helvetica Neue', Arial, sans-serif;
+      display: flex; justify-content: space-between; gap: .75rem; transition: border-color .15s, background .15s;
+    }
+    .layer-stack .layer-row:hover { border-color: var(--accent); }
+    .layer-stack .layer-row.selected { border-color: var(--accent-2); background: #2c3540; }
+    .layer-stack .layer-row .pdu { color: var(--accent-2); font-size: .85rem; white-space: nowrap; }
+    .layer-detail { margin-top: 1rem; padding: .75rem; background: var(--surface-2); border-radius: 6px; font-size: .95rem; }
+    .switch-network { display: flex; align-items: center; justify-content: center; gap: .25rem; margin: 1.25rem 0; flex-wrap: wrap; }
+    .switch-network .node {
+      width: 2.4rem; height: 2.4rem; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+      background: var(--surface-2); border: 2px solid var(--border); font-family: 'Helvetica Neue', Arial, sans-serif;
+      font-weight: bold; transition: background .2s, border-color .2s, box-shadow .2s;
+    }
+    .switch-network .node.active { background: var(--accent); color: #08211e; border-color: var(--accent); box-shadow: 0 0 12px var(--accent); }
+    .switch-network .link { width: 2.6rem; height: 4px; background: var(--border); border-radius: 2px; transition: background .2s; }
+    .switch-network .link.active { background: var(--accent-2); }
+  </style>
+</head>
+<body>
+  <header class="chapter-header">
+    <p><a href="../index.html">← Índice</a></p>
+    <h1>Capítulo 1 — Introdução</h1>
+    <p>Este capítulo apresenta o panorama geral das redes de computadores: por que elas existem, para que servem, como o hardware é organizado por escala (de redes pessoais a redes mundiais), e como o software é estruturado em camadas e protocolos. Introduz os dois modelos de referência fundamentais — OSI e TCP/IP —, percorre exemplos reais de redes (a Internet, telefonia móvel 3G, 802.11 e RFID), discute o ecossistema de padronização e fecha com as unidades métricas usadas no livro. É a base conceitual sobre a qual todos os demais capítulos se apoiam.</p>
+  </header>
+  <main>
+    <section class="content-section">
+      <h2>1.1 Usos das Redes de Computadores</h2>
+      <p>Antes de mergulhar nos detalhes técnicos, vale entender por que as redes existem: se ninguém se interessasse por elas, poucas seriam construídas. Tanenbaum organiza os usos em quatro grandes categorias — aplicações empresariais, domésticas, usuários móveis e questões sociais. Antes, porém, é essencial separar dois conceitos frequentemente confundidos: uma <strong>rede de computadores</strong> é uma coleção de computadores autônomos interconectados por uma única tecnologia, em que o usuário enxerga as máquinas individuais; já um <strong>sistema distribuído</strong> é um software construído sobre uma rede (o <em>middleware</em>) que faz com que um conjunto de máquinas independentes pareça um único sistema coerente. A World Wide Web é o exemplo clássico de sistema distribuído rodando sobre a Internet. A distinção, portanto, está no software (sobretudo o sistema operacional), não no hardware.</p>
+
+      <h3>1.1.1 Aplicações empresariais</h3>
+      <p>A motivação original das redes corporativas é o <strong>compartilhamento de recursos</strong>: tornar programas, equipamentos e — principalmente — dados disponíveis a qualquer usuário, independentemente da localização física do recurso. O exemplo mais visível é o compartilhamento de impressoras, mas o ativo mais valioso é a informação: registros de clientes, inventários, demonstrativos financeiros. Esse compartilhamento se materializa no <strong>modelo cliente-servidor</strong>, em que dados ficam em máquinas potentes (servidores) acessadas por máquinas mais simples (clientes). Tecnicamente, dois processos se comunicam: o processo cliente envia uma mensagem de requisição pela rede e espera uma resposta do processo servidor. Redes também servem como <strong>meio de comunicação</strong> (e-mail, VoIP/telefonia IP, videoconferência, compartilhamento de área de trabalho) e habilitam o <strong>comércio eletrônico</strong> (e-commerce) entre empresas e clientes.</p>
+
+      <h3>1.1.2 Aplicações domésticas</h3>
+      <p>Para usuários domésticos, o grande motivador passou a ser o acesso à Internet e à <strong>conectividade</strong> remota: acesso a informação (a Web), comunicação pessoa-a-pessoa, entretenimento e e-commerce. Aqui surge um modelo alternativo ao cliente-servidor: a comunicação <strong>peer-to-peer (P2P)</strong>, em que não há divisão fixa entre clientes e servidores — cada participante pode se comunicar com qualquer outro (BitTorrent é o exemplo emblemático). A famosa <em>lei de Metcalfe</em> sugere que o valor de uma rede é proporcional ao quadrado do número de usuários, explicando o crescimento explosivo da Internet. Redes sociais, wikis (como a Wikipédia) e IPTV ilustram a diversidade desses usos.</p>
+
+      <h3>1.1.3 Usuários móveis</h3>
+      <p>Computadores móveis (notebooks, smartphones) são um dos segmentos que mais crescem. É importante distinguir <strong>mobilidade</strong> de <strong>conexão sem fio</strong>: são conceitos ortogonais. Um notebook plugado em um hotel tem mobilidade sem ser sem fio; um desktop em prédio sem cabeamento é sem fio sem ser móvel. As redes celulares e os <em>hotspots</em> 802.11 dão suporte às aplicações móveis, viabilizando texting/SMS, smartphones com dados 3G/4G, serviços dependentes de localização (GPS, geo-tagging) e o m-commerce (pagamentos via NFC).</p>
+
+      <h3>1.1.4 Questões sociais</h3>
+      <p>O lado social acompanha o técnico: redes permitem que cidadãos comuns publiquem conteúdo, o que levanta debates sobre liberdade de expressão e censura, com leis conflitantes entre países. O conceito de <strong>neutralidade de rede</strong> (network neutrality) defende que o tráfego não deve ser discriminado por conteúdo ou origem. Outros temas: privacidade e <em>profiling</em> via cookies, direitos autorais (notificações DMCA), spam, phishing, botnets e CAPTCHAs. Muitos desses problemas seriam mitigados se todo tráfego fosse criptografado e autenticado — tema do Capítulo 8.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §1.1 (pp. 3–17)</p>
+    </section>
+    <section class="content-section">
+      <h2>1.2 Hardware de Rede</h2>
+      <p>Não há uma taxonomia universal de redes, mas duas dimensões se destacam: a <strong>tecnologia de transmissão</strong> e a <strong>escala</strong>. Quanto à tecnologia, há dois tipos amplos. Em enlaces <strong>ponto-a-ponto</strong> (point-to-point), pares individuais de máquinas se conectam; mensagens (pacotes) podem passar por máquinas intermediárias até o destino, e a transmissão com exatamente um emissor e um receptor é chamada de <strong>unicast</strong>. Em redes de <strong>difusão</strong> (broadcast), o canal é compartilhado por todas as máquinas; cada pacote leva um campo de endereço e só a máquina destinatária o processa. Endereçar a <em>todas</em> as máquinas é <strong>broadcasting</strong>; a um subconjunto, <strong>multicasting</strong>. Redes sem fio são exemplos típicos de enlaces de difusão.</p>
+      <p>A segunda dimensão — escala — classifica as redes por distância física, e cada faixa tende a usar tecnologias diferentes.</p>
+
+      <h3>1.2.1 Redes pessoais (PAN)</h3>
+      <p>As <strong>PANs (Personal Area Networks)</strong> conectam dispositivos no alcance de uma pessoa (em torno de 1 m). O exemplo clássico é o <strong>Bluetooth</strong>, ligando um computador a seus periféricos (teclado, mouse, fone) sem fios, no paradigma mestre-escravo: a unidade principal (PC) é o mestre e dita endereços, frequências e tempos de transmissão dos escravos. RFID em cartões e livros também forma PANs.</p>
+
+      <h3>1.2.2 Redes locais (LAN)</h3>
+      <p>Uma <strong>LAN (Local Area Network)</strong> é privada e opera dentro de um prédio ou campus. LANs sem fio (Wi-Fi / <strong>IEEE 802.11</strong>) usam um <strong>ponto de acesso (AP)</strong> que repassa pacotes entre as estações e a rede cabeada. LANs cabeadas em geral usam <strong>Ethernet</strong> (IEEE 802.3): cada computador se conecta por enlace ponto-a-ponto a um <strong>switch</strong> com várias <strong>portas</strong>, formando a <em>switched Ethernet</em>. É possível dividir uma LAN física em várias LANs lógicas — as <strong>VLANs</strong> — marcando cada porta com uma "cor". A <em>classic Ethernet</em> original, ao contrário, difundia todos os pacotes em um único cabo com arbitragem distribuída.</p>
+
+      <h3>1.2.3 Redes metropolitanas (MAN)</h3>
+      <p>Uma <strong>MAN (Metropolitan Area Network)</strong> cobre uma cidade. O exemplo mais conhecido é a rede de TV a cabo, que evoluiu das antenas comunitárias (CATV) para oferecer também Internet bidirecional em partes não usadas do espectro, com sinais de TV e Internet entrando pelo <em>cable headend</em>. O acesso sem fio de banda larga padronizado como IEEE 802.16 (<strong>WiMAX</strong>) é outra forma de MAN.</p>
+
+      <h3>1.2.4 Redes geograficamente distribuídas (WAN)</h3>
+      <p>Uma <strong>WAN (Wide Area Network)</strong> abrange uma grande área (país ou continente). Os computadores de aplicação são os <strong>hosts</strong>; o restante que os conecta é a <strong>sub-rede de comunicação</strong> (subnet), composta de <strong>linhas de transmissão</strong> (movem bits) e <strong>elementos de comutação</strong> — os <strong>roteadores</strong>, que decidem em qual linha de saída encaminhar os dados. Hosts e subnet costumam pertencer a operadores diferentes. Variações incluem WANs sobre a Internet via <strong>VPN (Virtual Private Network)</strong> e subnets operadas por um <strong>ISP (Internet Service Provider)</strong>. A escolha do caminho envolve o <em>algoritmo de roteamento</em> (qual rota usar) e o <em>algoritmo de encaminhamento</em> (decisão por roteador). Redes celulares e por satélite são WANs que usam tecnologia sem fio.</p>
+
+      <h3>1.2.5 Inter-redes (internetworks)</h3>
+      <p>Conectar redes distintas — com hardware e software diferentes — forma uma <strong>inter-rede (internetwork ou internet)</strong>, em minúsculo, em contraste com a <strong>Internet</strong> mundial (uma internet específica). Duas regras práticas: se organizações diferentes pagaram e mantêm partes distintas, é uma inter-rede; se a tecnologia difere em partes diferentes (broadcast × ponto-a-ponto, cabeado × sem fio), provavelmente também. A máquina que conecta duas redes, fazendo a tradução necessária, é um <strong>gateway</strong>, classificado pela camada em que opera. O nível "ideal" para isso costuma ser a camada de rede, e um <strong>roteador</strong> é o gateway que comuta pacotes nessa camada.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §1.2 (pp. 17–29)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>1.3 Software de Rede</h2>
+      <p>As primeiras redes tratavam o hardware como prioridade e o software como acessório; hoje o software é altamente estruturado, e essa estrutura é a pedra angular do livro.</p>
+
+      <h3>1.3.1 Hierarquias de protocolos</h3>
+      <p>Para reduzir a complexidade de projeto, redes são organizadas em uma pilha de <strong>camadas (layers)</strong>, cada uma construída sobre a anterior. Cada camada oferece serviços às camadas superiores, escondendo os detalhes de implementação — é o princípio de <em>ocultação de informação</em>. A conversa entre a camada <em>n</em> de uma máquina e a camada <em>n</em> de outra é regida pelo <strong>protocolo</strong> daquela camada — um acordo sobre como a comunicação ocorre. As entidades correspondentes em máquinas diferentes são <strong>peers</strong>, e se comunicam "horizontalmente" via protocolo (comunicação virtual), embora na prática os dados desçam até o <strong>meio físico</strong> e subam do outro lado (comunicação real). Entre camadas adjacentes há uma <strong>interface</strong>, que define as operações que a camada inferior expõe. O conjunto de camadas e protocolos é a <strong>arquitetura de rede</strong>; a lista de protocolos por camada é a <strong>pilha de protocolos</strong>. A analogia dos filósofos-tradutores-secretárias ilustra a independência entre camadas: cada par pode trocar de "idioma" sem afetar os demais, desde que a interface não mude. Conforme uma mensagem desce, cada camada acrescenta um <strong>cabeçalho (header)</strong> (e às vezes um <em>trailer</em>) com informações de controle, que são removidos na subida.</p>
+
+      <h3>1.3.2 Questões de projeto das camadas</h3>
+      <p>Várias questões recorrem em todas as camadas: <strong>confiabilidade</strong> (operar corretamente apesar de componentes não confiáveis) via <strong>detecção</strong> e <strong>correção de erros</strong> com redundância; <strong>roteamento</strong> (achar caminhos funcionais, contornando enlaces quebrados); <strong>evolução</strong>, tratada com <em>layering</em> e <strong>endereçamento/nomeação</strong> para identificar emissores e receptores; <strong>internetworking</strong> (lidar com ordenação e tamanhos máximos de mensagem diferentes via fragmentação/remontagem); <strong>escalabilidade</strong> (continuar funcionando ao crescer); <strong>alocação de recursos</strong>, frequentemente por <strong>multiplexação estatística</strong> (compartilhar banda conforme a demanda); <strong>controle de fluxo</strong> (evitar que um emissor rápido afogue um receptor lento); combate ao <strong>congestionamento</strong>; <strong>qualidade de serviço (QoS)</strong> para tráfego em tempo real; e <strong>segurança</strong> — confidencialidade, autenticação e integridade.</p>
+
+      <h3>1.3.3 Serviço orientado a conexão vs. não orientado a conexão</h3>
+      <p>Uma camada pode oferecer dois tipos de serviço. O <strong>serviço orientado a conexão (connection-oriented)</strong> é modelado no sistema telefônico: estabelece-se a conexão, usa-se e libera-se; funciona como um "tubo" que normalmente preserva a ordem dos bits, podendo haver <strong>negociação</strong> de parâmetros e um <strong>circuito</strong> com recursos reservados. O <strong>serviço não orientado a conexão (connectionless)</strong> é modelado no sistema postal: cada mensagem (pacote) carrega o endereço completo e é roteada independentemente — quando os nós intermediários recebem a mensagem inteira antes de repassá-la, chama-se <strong>store-and-forward</strong>; quando começam a repassar antes de receber tudo, <strong>cut-through</strong>. Cada serviço pode ser confiável (com confirmação/acknowledgement) ou não. A figura dos seis tipos de serviço resume as combinações: fluxo de mensagens confiável, fluxo de bytes confiável, conexão não confiável (VoIP), <strong>datagrama</strong> não confiável (spam), datagrama confirmado (SMS) e <strong>request-reply</strong> (consulta a banco de dados). Serviços confiáveis acrescentam overhead/atraso; por isso aplicações de tempo real muitas vezes preferem datagrama não confiável.</p>
+
+      <h3>1.3.4 Primitivas de serviço</h3>
+      <p>Um serviço é formalmente especificado por um conjunto de <strong>primitivas (primitives)</strong> — operações disponíveis aos processos usuários, normalmente implementadas como chamadas de sistema. Para um serviço orientado a conexão mínimo, as seis primitivas típicas (uma versão simplificada da interface de sockets de Berkeley) são: <code>LISTEN</code> (aguardar conexão), <code>CONNECT</code> (estabelecer conexão), <code>ACCEPT</code> (aceitar conexão), <code>RECEIVE</code> (aguardar mensagem), <code>SEND</code> (enviar mensagem) e <code>DISCONNECT</code> (encerrar). A interação cliente-servidor usando datagramas confirmados percorre essas primitivas em sequência (connect → accept → request → reply → disconnect).</p>
+
+      <h3>1.3.5 Relação entre serviços e protocolos</h3>
+      <p>Serviços e protocolos são conceitos <strong>distintos</strong> — uma confusão comum. Um <strong>serviço</strong> é o conjunto de operações que uma camada oferece à camada acima (relaciona-se à <em>interface</em> entre camadas; análogo a um tipo abstrato de dados, define <em>o quê</em>, não <em>como</em>). Um <strong>protocolo</strong> é o conjunto de regras sobre formato e significado dos pacotes trocados entre peers (relaciona-se à <em>implementação</em>; não é visível ao usuário do serviço). As entidades podem mudar o protocolo livremente, desde que o serviço visível não mude — serviço e protocolo são desacoplados. Projetos antigos que confundiam os dois (com uma primitiva <code>SEND PACKET</code> entregando um pacote já montado) são hoje considerados um erro grave.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §1.3 (pp. 29–41)</p>
+    </section>
+    <section class="content-section">
+      <h2>1.4 Modelos de Referência</h2>
+      <p>Duas arquiteturas merecem destaque: o <strong>modelo OSI</strong> e o <strong>modelo TCP/IP</strong>. Curiosamente, têm forças opostas: os <em>protocolos</em> do OSI caíram em desuso, mas seu <em>modelo</em> de sete camadas continua geral e instrutivo; o modelo TCP/IP, por sua vez, vale pouco como modelo, mas seus <em>protocolos</em> são onipresentes. Por isso vale estudar ambos — às vezes se aprende mais com fracassos do que com sucessos.</p>
+
+      <h3>1.4.1 O modelo de referência OSI</h3>
+      <p>O <strong>OSI (Open Systems Interconnection)</strong>, da ISO, tem sete camadas, projetadas segundo princípios como "criar uma camada onde há nova abstração" e "minimizar o fluxo de informação entre interfaces". De baixo para cima: <strong>física</strong> (transmitir bits brutos pelo canal — voltagens, pinagem, duração do bit); <strong>enlace (data link)</strong> (transformar o meio bruto em uma linha aparentemente sem erros, agrupando dados em <em>frames</em> e usando frames de confirmação; inclui a subcamada MAC para controlar o acesso ao canal compartilhado em redes de difusão); <strong>rede (network)</strong> (controlar a operação da subnet — roteamento, congestionamento, QoS, interconexão de redes heterogêneas); <strong>transporte</strong> (aceitar dados de cima, dividi-los e garantir entrega correta de ponta a ponta — é a primeira camada verdadeiramente <em>fim-a-fim</em>); <strong>sessão</strong> (controle de diálogo, gerência de token, sincronização); <strong>apresentação</strong> (sintaxe e semântica — codificação padrão "na rede"); e <strong>aplicação</strong> (protocolos úteis aos usuários, como HTTP). As camadas 1–3 são encadeadas (hop a hop); 4–7 são fim-a-fim.</p>
+
+      <h3>1.4.2 O modelo de referência TCP/IP</h3>
+      <p>O <strong>TCP/IP</strong> nasceu da ARPANET, com o objetivo de conectar várias redes de forma transparente e sobreviver à perda de hardware sem derrubar as conexões em curso. Tem quatro camadas: <strong>link</strong> (descreve o que os enlaces — linhas seriais, classic Ethernet — devem fazer; mais uma interface do que uma camada); <strong>inter-rede (internet)</strong> (o pilar da arquitetura: injetar pacotes em qualquer rede e fazê-los trafegar independentemente até o destino, possivelmente fora de ordem; define o <strong>IP (Internet Protocol)</strong> e o auxiliar <strong>ICMP</strong>); <strong>transporte</strong> (peers fim-a-fim com dois protocolos — o <strong>TCP</strong>, confiável e orientado a conexão, que segmenta o fluxo de bytes; e o <strong>UDP</strong>, não confiável e sem conexão, para request-reply e mídia em tempo real); e <strong>aplicação</strong> (sem camadas de sessão e apresentação separadas — TELNET, FTP, SMTP, DNS, HTTP, RTP).</p>
+
+      <h3>1.4.3 O modelo usado neste livro</h3>
+      <p>Para "ter o bolo e comê-lo também", o livro adota um <strong>modelo híbrido de cinco camadas</strong>: física, enlace (link), rede, transporte e aplicação. Mantém o valor didático do OSI para entender arquiteturas, mas concentra-se nos protocolos que realmente importam na prática (TCP/IP e correlatos como 802.11, SONET, Bluetooth). A sequência dos capítulos segue esse modelo.</p>
+
+      <div class="widget" data-tabs>
+        <h4>Explorador de camadas — OSI vs. TCP/IP</h4>
+        <p>Escolha o modelo e clique em cada camada para ver responsabilidade, exemplos de protocolos e a unidade de dados (PDU).</p>
+        <div class="tab-buttons">
+          <button data-tab="osi" class="active">Modelo OSI (7 camadas)</button>
+          <button data-tab="tcpip">Modelo TCP/IP (4 camadas)</button>
+        </div>
+        <div data-panel="osi">
+          <div class="layer-stack" id="osi-stack"></div>
+          <p class="layer-detail" id="osi-detail">Clique em uma camada acima.</p>
+        </div>
+        <div data-panel="tcpip" hidden>
+          <div class="layer-stack" id="tcpip-stack"></div>
+          <p class="layer-detail" id="tcpip-detail">Clique em uma camada acima.</p>
+        </div>
+      </div>
+
+      <h3>1.4.4 Comparação entre OSI e TCP/IP</h3>
+      <p>Os dois modelos têm muito em comum: ambos se baseiam em uma pilha de protocolos independentes e oferecem um serviço de transporte fim-a-fim às camadas acima. Sua grande diferença conceitual: o OSI <strong>distingue explicitamente serviço, interface e protocolo</strong> — contribuição valiosa que se alinha à programação orientada a objetos (serviço = métodos, interface = parâmetros/resultados, protocolo = implementação interna, oculta). Por isso os protocolos OSI podem ser trocados mais facilmente. Outras diferenças: o OSI foi concebido <em>antes</em> dos protocolos (ficou geral, mas os projetistas tinham pouca experiência); o TCP/IP veio <em>depois</em> dos protocolos (encaixou-se perfeitamente neles, mas não descreve bem outras pilhas). O OSI tem sete camadas, o TCP/IP, quatro. E quanto a conexão: o OSI suporta os dois modos na rede mas só orientado a conexão no transporte; o TCP/IP só suporta sem conexão na rede, mas ambos no transporte — flexibilidade importante para protocolos request-response simples.</p>
+
+      <h3>1.4.5 Crítica ao modelo OSI</h3>
+      <p>Apesar de ter parecido, nos anos 1980, que o OSI dominaria o mundo, isso não aconteceu. As razões resumem-se em quatro: <strong>mau timing</strong> (a "apocalipse dos dois elefantes" de David Clark: um padrão escrito cedo demais ou tarde demais fracassa — quando o OSI surgiu, o TCP/IP já estava entrincheirado nas universidades, e nenhuma empresa quis ser a primeira a adotar uma segunda pilha); <strong>tecnologia ruim</strong> (sete camadas mais políticas que técnicas — sessão e apresentação quase vazias, enlace e rede sobrecarregadas; padrões enormes, complexos e ineficientes; funções como controle de erro se repetem em várias camadas, o que o argumento fim-a-fim de Saltzer mostra ser muitas vezes desnecessário); <strong>implementações ruins</strong> (as primeiras eram gigantescas e lentas, e "OSI" virou sinônimo de baixa qualidade); e <strong>políticas ruins</strong> (visto como criatura de burocratas governamentais, em contraste com o TCP/IP "livre" do UNIX de Berkeley).</p>
+
+      <h3>1.4.6 Crítica ao modelo TCP/IP</h3>
+      <p>O TCP/IP também tem problemas. Primeiro, <strong>não distingue serviço, interface e protocolo</strong>, sendo mau guia para projetar redes novas. Segundo, <strong>não é nada geral</strong>: descrever Bluetooth com o modelo TCP/IP é praticamente impossível. Terceiro, a camada de <strong>link não é realmente uma camada</strong>, mas uma interface entre rede e enlace — e confundir os dois é um deslize sério. Quarto, o TCP/IP <strong>não separa as camadas física e de enlace</strong>, que são completamente distintas (a física trata de características de transmissão; o enlace, de delimitar frames). Por fim, embora IP e TCP tenham sido bem projetados, muitos outros protocolos foram <em>ad hoc</em>, ficaram entrincheirados e hoje envergonham um pouco (como o TELNET, feito para teletipos mecânicos de 10 caracteres/seg e ainda em uso décadas depois).</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §1.4 (pp. 41–54)</p>
+    </section>
+    <section class="content-section">
+      <h2>1.5 Exemplos de Redes</h2>
+      <p>O campo abrange redes de muitos tipos, escalas e tecnologias. Esta seção percorre quatro exemplos representativos: a Internet, as redes de telefonia móvel 3G, as LANs sem fio 802.11 e as redes RFID/sensores.</p>
+
+      <h3>1.5.1 A Internet</h3>
+      <p>A Internet não é uma rede única, mas uma vasta coleção de redes distintas que compartilham protocolos comuns e não é controlada por ninguém. Sua história começa na <strong>ARPANET</strong>: durante a Guerra Fria, o DoD dos EUA queria uma rede de comando-e-controle que sobrevivesse a um ataque nuclear. Paul Baran propôs uma comutação de pacotes digital e altamente distribuída. A ARPA financiou uma subnet de minicomputadores (<strong>IMPs</strong>) interconectados por linhas de 56 kbps, cada IMP ligado a pelo menos dois outros para tolerância a falhas — a primeira rede <strong>store-and-forward</strong> de comutação de pacotes, que entrou no ar em 1969 com quatro nós (UCLA, UCSB, SRI, Utah). A experiência com redes de satélite e rádio mostrou que os protocolos existentes não serviam para redes heterogêneas, levando à criação do <strong>TCP/IP</strong> (Cerf e Kahn, 1974). A implementação no Berkeley UNIX (4.2BSD) com a interface de <strong>sockets</strong> impulsionou a adoção, e o <strong>DNS</strong> surgiu para mapear nomes em endereços IP. Em paralelo, a <strong>NSFNET</strong> construiu um backbone acadêmico que, ao ser comercializado (ANS, NAPs/pontos de acesso), passou as rédeas à indústria nos anos 1990 — e então a Web explodiu.</p>
+      <p>A arquitetura atual: um computador doméstico conecta-se a um <strong>ISP</strong> para obter <strong>conectividade</strong>. O acesso de "última milha" pode ser por <strong>DSL</strong> (reusa a linha telefônica, com modem DSL na casa e <strong>DSLAM</strong> na central), <strong>dial-up</strong>, cabo (<strong>cable modem</strong> + <strong>CMTS</strong> no headend), fibra (<strong>FTTH</strong>, 10–100 Mbps) ou 3G sem fio. Acesso acima de dial-up chama-se <strong>banda larga (broadband)</strong>. O ponto onde o tráfego entra no ISP é o <strong>POP (Point of Presence)</strong>. As redes dos ISPs têm um <strong>backbone</strong> de longa distância e trocam tráfego em <strong>IXPs (Internet eXchange Points)</strong>, onde fazem <strong>peering</strong> (troca direta e gratuita) ou pagam <strong>trânsito</strong>. No topo da cadeia estão os <strong>ISPs Tier 1</strong>, que não pagam trânsito e formam o núcleo. Provedores de conteúdo (Google, Yahoo!) hospedam máquinas em <strong>data centers</strong> e <em>server farms</em>, às vezes em colocation nos POPs.</p>
+
+      <h3>1.5.2 Redes de telefonia móvel 3G</h3>
+      <p>A rede de telefonia móvel é a mais bem-sucedida do mundo (mais de 4 bilhões de assinantes). Sua arquitetura evoluiu por gerações: <strong>1G</strong> analógica e só voz (AMPS); <strong>2G</strong> digital e só voz, com SMS (<strong>GSM</strong>, o sistema mais difundido); <strong>3G</strong> digital com voz e dados de banda larga (<strong>UMTS/WCDMA</strong>, baseado em <strong>CDMA</strong>, com taxas de Mbps). O recurso escasso é o espectro de rádio, licenciado pelos governos via leilões; daí o projeto <strong>celular</strong>: a área de cobertura é dividida em células, com <strong>reúso de frequência</strong> entre células não adjacentes para aumentar a capacidade. A arquitetura UMTS tem a <strong>rede de acesso de rádio</strong> (estação base "Node B" + controlador "RNC", implementando a <em>air interface</em>) e o <strong>núcleo (core network)</strong>. O surpreendente é que o núcleo tem equipamentos <em>tanto de circuito</em> (MSC/GMSC/MGW, herdados do GSM para voz sobre a <strong>PSTN</strong>) <em>quanto de pacote</em> (SGSN/GGSN, para dados de/para a Internet), refletindo a transição entre os mundos de comutação por circuito (orientado a conexão) e por pacote (sem conexão).</p>
+      <p>Comparando os dois mundos: o <strong>circuito</strong>, vindo das telecos, reserva uma rota fixa do começo ao fim da chamada — todos os pacotes seguem o mesmo caminho; se um enlace cai, a chamada cai (menos tolerante a falhas), mas a reserva prévia de recursos facilita garantir qualidade de serviço. O <strong>pacote</strong> roteia cada pacote independentemente, reconfigurando-se em torno de falhas, mas pode congestionar e descartar pacotes sob carga alta, prejudicando áudio/vídeo. A mobilidade é tratada pelo <strong>handover/handoff</strong> (a transferência entre estações base; em CDMA pode ser <em>soft handover</em>, conectando à nova antes de soltar a antiga). Para localizar um celular em uma chamada entrante há o <strong>HSS</strong>; o <strong>SIM card</strong> (a partir do 2G) guarda identidade e chaves para autenticação e cifração. O futuro aponta para o <strong>LTE (4G)</strong>, em possível rota de colisão com o WiMAX.</p>
+
+      <div class="widget">
+        <h4>Comutação de circuitos vs. comutação de pacotes</h4>
+        <p>Uma mensagem cruza uma rede de 4 nós (A → B → C → D). Escolha o modo e clique em "Enviar mensagem".</p>
+        <div class="tab-buttons" id="switch-mode">
+          <button data-mode="circuit" class="active">Circuitos (rota reservada)</button>
+          <button data-mode="packet">Pacotes (store-and-forward)</button>
+        </div>
+        <div class="switch-network" id="switch-net">
+          <div class="node" data-node="A">A</div>
+          <div class="link" data-link="0"></div>
+          <div class="node" data-node="B">B</div>
+          <div class="link" data-link="1"></div>
+          <div class="node" data-node="C">C</div>
+          <div class="link" data-link="2"></div>
+          <div class="node" data-node="D">D</div>
+        </div>
+        <button id="switch-send">Enviar mensagem</button>
+        <p class="result" id="switch-status">Pronto.</p>
+        <p class="layer-detail" id="switch-explain">No modo <strong>circuitos</strong>, toda a rota A→B→C→D é reservada antes do envio: latência baixa e previsível, qualidade de serviço garantida, mas desperdício de recursos quando ocioso e queda total se um enlace falhar. No modo <strong>pacotes</strong>, cada nó recebe o pacote por inteiro e só então o repassa (store-and-forward): há atraso acumulado por hop e risco de congestionamento, mas grande robustez — pacotes podem desviar de enlaces quebrados.</p>
+      </div>
+
+      <h3>1.5.3 LANs sem fio: 802.11</h3>
+      <p>O <strong>802.11</strong> (Wi-Fi) nasceu do sonho de conectividade sem fio em escritórios e casas. Para ser universal, opera em bandas <strong>ISM</strong> não licenciadas (902–928 MHz, 2,4–2,5 GHz, 5,7–5,8 GHz), o que o faz competir com fornos de micro-ondas e telefones sem fio. Redes 802.11 têm clientes e <strong>APs (pontos de acesso)</strong>; clientes próximos também podem falar diretamente, em modo <strong>ad hoc</strong>. Um desafio físico é o <strong>multipath fading</strong> (ecos de sinal que se cancelam ou reforçam), combatido com <strong>diversidade de caminho (path diversity)</strong>. As versões evoluíram: 802.11 (1997, 1–2 Mbps, spread spectrum), 802.11b (11 Mbps), 802.11a/g (54 Mbps com <strong>OFDM</strong>) e 802.11n (2009, até 450 Mbps com múltiplas antenas). Como o meio é de difusão, o 802.11 usa <strong>CSMA (Carrier Sense Multiple Access)</strong>, herdado do ALOHA e da Ethernet clássica: a estação escuta antes de transmitir. Mas surge o <em>problema do terminal escondido</em> — C pode não ouvir A e causar colisão em B. A mobilidade entre APs forma um sistema de distribuição (em geral switched Ethernet) que aparenta uma única LAN cabeada. Quanto à segurança, o <strong>WEP</strong> original foi quebrado e substituído pelo 802.11i (<strong>WPA/WPA2</strong>).</p>
+
+      <h3>1.5.4 RFID e redes de sensores</h3>
+      <p>O <strong>RFID (Radio Frequency Identification)</strong> permite que objetos cotidianos façam parte da rede. Uma <em>tag</em> é um adesivo do tamanho de um selo com um microchip de identificador único e uma antena; <em>readers</em> instalados em pontos de rastreamento interrogam as tags por rádio. O aspecto mais notável é o <strong>RFID passivo</strong>: a maioria das tags não tem bateria — toda a energia vem das ondas de rádio do reader (em contraste com o <strong>RFID ativo</strong>, com fonte própria). Há variantes por frequência: <strong>UHF RFID</strong> (paletes, carteiras de motorista, comunicando por <em>backscatter</em>), <strong>HF RFID</strong> (passaportes, cartões de crédito, pagamento por aproximação, baseado em indução) e <strong>LF RFID</strong> (identificação animal). Para evitar colisões quando várias tags respondem, usa-se uma anticolisão semelhante à do 802.11 (espera aleatória curta). Segurança e privacidade são problemas: é difícil proteger tags por falta de poder computacional, e o rastreamento pode ser abusivo. As <strong>redes de sensores</strong> são um passo além: nós pequenos (do tamanho de um chaveiro) com sensores de temperatura, vibração etc., colocados no ambiente. Como têm energia limitada, costumam se auto-organizar em uma <strong>rede multihop</strong>, retransmitindo mensagens uns para os outros até um ponto de coleta.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §1.5 (pp. 54–75)</p>
+    </section>
+    <section class="content-section">
+      <h2>1.6 Padronização de Redes</h2>
+      <p>Há muitos fabricantes, cada um com suas ideias; sem coordenação, reinaria o caos. Padrões permitem que computadores diferentes se comuniquem e ampliam o mercado (produção em massa, economia de escala, melhores implementações, preços menores). É importante entender o que um padrão <em>é</em>: ele define o necessário para a <strong>interoperabilidade</strong> — nada mais. Por exemplo, o 802.11 define várias taxas, mas não <em>quando</em> usar cada uma (isso fica a cargo do fabricante). Padrões dividem-se em <strong>de facto</strong> (que simplesmente aconteceram, sem plano formal — como o HTTP, criado por Tim Berners-Lee no CERN, e o Bluetooth, da Ericsson) e <strong>de jure</strong> (adotados por um corpo formal, por tratado entre governos ou por organizações voluntárias). Na prática, padrões de facto bem-sucedidos costumam virar de jure (o HTTP foi rapidamente ratificado pelo IETF). Alianças <em>ad hoc</em> como o <strong>3GPP</strong> (que conduz o UMTS 3G) também têm papel relevante.</p>
+
+      <h3>1.6.1 Quem é quem no mundo das telecomunicações</h3>
+      <p>O status das companhias telefônicas varia muito por país — de milhares de empresas privadas (EUA) a monopólios estatais (a clássica <strong>PTT — Post, Telegraph &amp; Telephone</strong>), com tendência mundial à liberalização. A necessidade de compatibilidade internacional levou, em 1865, ao predecessor da <strong>ITU (International Telecommunication Union)</strong>, hoje agência da ONU. A ITU tem três setores: <strong>ITU-T</strong> (padronização de telecomunicações, antigo CCITT — faz recomendações técnicas que, embora formalmente apenas sugestões aos governos, viram padrões reconhecidos, como a H.264/MPEG-4 AVC e o X.509), <strong>ITU-R</strong> (radiocomunicações, coordena o uso do espectro) e <strong>ITU-D</strong> (desenvolvimento, combate à exclusão digital). O trabalho real é feito nos Grupos de Estudo.</p>
+
+      <h3>1.6.2 Quem é quem no mundo dos padrões internacionais</h3>
+      <p>Padrões internacionais são produzidos pela <strong>ISO (International Standards Organization)</strong>, organização voluntária fundada em 1946 cujos membros são os organismos nacionais de normalização (ANSI nos EUA, DIN na Alemanha etc.). A ISO já emitiu mais de 17.000 padrões (incluindo os do OSI). O processo busca o consenso mais amplo possível, passando por estágios <strong>CD (Committee Draft)</strong> → <strong>DIS (Draft International Standard)</strong> → <strong>IS (International Standard)</strong>, o que pode levar anos. Outros atores importantes são o <strong>NIST</strong> (EUA) e o <strong>IEEE</strong>, a maior organização profissional do mundo, cujo comitê <strong>802</strong> padronizou diversos tipos de LAN — sendo o 802.3 (Ethernet) e o 802.11 (Wi-Fi) os de maior impacto.</p>
+
+      <h3>1.6.3 Quem é quem no mundo dos padrões da Internet</h3>
+      <p>A Internet tem mecanismos próprios, bem diferentes dos da ITU-T/ISO. Quando a ARPANET foi criada, surgiu um comitê informal que se tornou o <strong>IAB (Internet Architecture Board)</strong>. A comunicação se dava (e se dá) por meio dos <strong>RFCs (Request For Comments)</strong>, armazenados online em <code>www.ietf.org/rfc</code> e numerados cronologicamente (já passam de 5.000). Em 1989, com o crescimento da rede, o IAB foi reorganizado em duas forças-tarefa: o <strong>IRTF (Internet Research Task Force)</strong>, voltado à pesquisa de longo prazo, e o <strong>IETF (Internet Engineering Task Force)</strong>, voltado a questões de engenharia de curto prazo, dividido em dezenas de grupos de trabalho. A <strong>Internet Society</strong> (comparável a ACM/IEEE) elege os <em>trustees</em> que nomeiam o IAB. O processo de padronização tem os estágios <strong>Proposed Standard</strong> → <strong>Draft Standard</strong> (exige implementação testada por pelo menos dois sites independentes por ≥4 meses) → <strong>Internet Standard</strong>. A famosa máxima de David Clark resume o espírito: padronização da Internet é "consenso aproximado e código que roda". Para a Web, o <strong>W3C (World Wide Web Consortium)</strong>, liderado por Berners-Lee desde 1994, desenvolve recomendações como HTML.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §1.6 (pp. 75–82)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>1.7 Unidades Métricas</h2>
+      <p>Para evitar confusão, o livro usa unidades métricas, abreviadas pela primeira letra (capitalizada quando maiores que 1): <strong>Kilo (10³)</strong>, <strong>Mega (10⁶)</strong>, <strong>Giga (10⁹)</strong>, <strong>Tera (10¹²)</strong> etc., e <strong>mili (10⁻³)</strong>, <strong>micro (10⁻⁶)</strong>, <strong>nano (10⁻⁹)</strong> para frações. Como "m" serve a "mili" e "micro", usa-se "μ" (mu grego) para micro.</p>
+      <p>Há uma armadilha crucial entre <strong>taxas de transmissão</strong> e <strong>tamanhos de memória/arquivo</strong>. Para velocidades de linha, os prefixos são potências de 10: uma linha de <strong>1 Mbps</strong> transmite 10⁶ <em>bits</em> por segundo. Já para memória, disco e arquivos, o "kilo" da prática industrial vale 2¹⁰ = 1024 (potência de dois): <strong>1 KB</strong> são 1024 <em>bytes</em> (2²⁰ para 1 MB, 2³⁰ para 1 GB). Note também o "B" maiúsculo de <em>bytes</em> (8 bits) versus o "b" minúsculo de <em>bits</em>. Assim, o livro usa KB, MB, GB, TB para potências de 2 (bytes) e kbps, Mbps, Gbps, Tbps para potências de 10 (bits/s). Por isso uma linha de 1 kbps transmite 1000 bits/s, mas uma LAN de 10 Mbps roda a 10.000.000 bits/s — não potências de dois.</p>
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §1.7 (pp. 82–83)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>1.8 e 1.9 — Organização do Livro e Resumo</h2>
+      <p>O livro trata de <strong>princípios e prática</strong>: a maioria dos capítulos começa com os princípios relevantes e os ilustra com exemplos, frequentemente da Internet e das redes celulares (importantes e bem distintas). A estrutura segue o modelo híbrido de cinco camadas, subindo a pilha: Cap. 2 (camada física e comunicação de dados, com PSTN, celular e TV a cabo), Caps. 3 e 4 (enlace, divido em envio de pacotes pelo enlace e na subcamada de acesso ao meio), Cap. 5 (rede, sobretudo roteamento), Cap. 6 (transporte, UDP e TCP), Cap. 7 (aplicação: DNS, e-mail, Web, streaming, CDNs e P2P), Cap. 8 (segurança, tratada por último por permear todas as camadas) e Cap. 9 (leituras sugeridas e bibliografia).</p>
+      <p>Em resumo (§1.9): redes servem a empresas (modelo cliente-servidor) e indivíduos (informação, entretenimento, comércio), com acesso crescentemente móvel e sem fio. Classificam-se por escala em LANs, MANs, WANs e inter-redes, conectadas por roteadores. O software se organiza em <strong>protocolos</strong> e <strong>camadas</strong>, com pilhas baseadas no modelo OSI ou TCP/IP; questões de projeto incluem confiabilidade, alocação de recursos, crescimento e segurança. Serviços vão de entrega não confiável (best-effort) a entrega garantida orientada a conexão. Exemplos notáveis são a Internet (evoluída da ARPANET), a rede celular 3G e as LANs 802.11; redes de sensores e RFID despontam. Habilitar a comunicação exige muita padronização, gerida por ITU-T, ISO, IEEE e IAB.</p>
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §§1.8–1.9 (pp. 83–88)</p>
+    </section>
+    <section class="conclusion">
+      <h2>Conclusão</h2>
+      <p>O Capítulo 1 estabelece o vocabulário e os modelos mentais que sustentam todo o estudo de redes. As ideias-chave a reter:</p>
+      <ul>
+        <li><strong>Rede × sistema distribuído:</strong> a diferença está no software (o middleware que dá a ilusão de um sistema único), não no hardware.</li>
+        <li><strong>Classificação por escala:</strong> PAN, LAN, MAN, WAN e inter-rede — cada faixa de distância favorece tecnologias diferentes; a Internet é a maior inter-rede.</li>
+        <li><strong>Camadas e protocolos:</strong> redes são organizadas em pilhas de camadas; cada camada presta um <em>serviço</em> à de cima (via interface) e conversa com seu <em>peer</em> via <em>protocolo</em> — e serviço ≠ protocolo.</li>
+        <li><strong>Dois modelos de referência:</strong> o OSI vale pelo modelo de 7 camadas; o TCP/IP vale pelos protocolos. O livro usa um híbrido de 5 camadas.</li>
+        <li><strong>Tipos de serviço:</strong> orientado a conexão (como o telefone) vs. sem conexão/datagrama (como o correio), cada um confiável ou não.</li>
+        <li><strong>Circuitos × pacotes:</strong> reserva de rota com QoS garantida vs. store-and-forward robusto a falhas — tensão central, visível até no núcleo das redes 3G.</li>
+        <li><strong>Padronização</strong> (ITU, ISO, IEEE, IETF/IAB) e <strong>unidades métricas</strong> (Mbps em potências de 10 para taxas; KB/MB em potências de 2 para memória).</li>
+      </ul>
+    </section>
+
+    <section class="exercises">
+      <h2>Exercícios</h2>
+
+      <div class="quiz" data-quiz>
+        <p class="question">1. Qual é a distinção fundamental entre uma rede de computadores e um sistema distribuído?</p>
+        <ul class="options">
+          <li><button data-correct>No sistema distribuído, o software (middleware) faz um conjunto de máquinas parecer um único sistema coerente; na rede, o usuário enxerga as máquinas individuais.</button></li>
+          <li><button>A rede usa cabos e o sistema distribuído usa apenas comunicação sem fio.</button></li>
+          <li><button>O sistema distribuído só pode ter dois computadores; a rede pode ter muitos.</button></li>
+          <li><button>Não há diferença: os termos são sinônimos.</button></li>
+        </ul>
+        <div class="explanation">A diferença está no software, especialmente no sistema operacional. A Web é o exemplo clássico de sistema distribuído rodando sobre a rede Internet.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">2. Uma rede privada que conecta computadores dentro de um único prédio, tipicamente a 100 Mbps–1 Gbps, é classificada como:</p>
+        <ul class="options">
+          <li><button>PAN</button></li>
+          <li><button data-correct>LAN</button></li>
+          <li><button>MAN</button></li>
+          <li><button>WAN</button></li>
+        </ul>
+        <div class="explanation">Uma LAN (Local Area Network) opera dentro de um prédio ou campus. A PAN é da ordem de 1 m (alcance de uma pessoa), a MAN cobre uma cidade e a WAN, um país ou continente.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">3. Qual serviço é apropriado para uma transferência de arquivo, em que todos os bits devem chegar corretos e em ordem?</p>
+        <ul class="options">
+          <li><button data-correct>Fluxo de bytes confiável, orientado a conexão.</button></li>
+          <li><button>Datagrama não confiável.</button></li>
+          <li><button>Conexão não confiável (como VoIP).</button></li>
+          <li><button>Datagrama confirmado de mensagem única.</button></li>
+        </ul>
+        <div class="explanation">Transferência de arquivo precisa de entrega confiável e ordenada — um fluxo de bytes confiável orientado a conexão (o serviço típico do TCP). VoIP, em contraste, tolera perdas mas não atrasos, preferindo serviço não confiável.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">4. Por que o modelo TCP/IP "venceu" o OSI, apesar de este último ter um modelo conceitualmente mais limpo?</p>
+        <ul class="options">
+          <li><button>Porque o OSI tinha menos camadas e era simples demais.</button></li>
+          <li><button data-correct>Mau timing (o TCP/IP já estava entrincheirado), tecnologia/implementações OSI complexas e lentas, e políticas desfavoráveis — enquanto o TCP/IP veio gratuito no Berkeley UNIX.</button></li>
+          <li><button>Porque o OSI não distinguia serviço, interface e protocolo.</button></li>
+          <li><button>Porque a ISO nunca chegou a publicar os padrões OSI.</button></li>
+        </ul>
+        <div class="explanation">Tanenbaum cita quatro razões: mau timing (a "apocalipse dos dois elefantes"), tecnologia ruim, implementações ruins e políticas ruins. Distinguir serviço/interface/protocolo era, na verdade, uma <em>força</em> do OSI.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">5. Uma linha de comunicação anunciada como "1 Mbps" transmite quantos bits por segundo?</p>
+        <ul class="options">
+          <li><button data-correct>1.000.000 bits/s (10⁶, potência de 10).</button></li>
+          <li><button>1.048.576 bits/s (2²⁰, potência de 2).</button></li>
+          <li><button>1.000.000 bytes/s.</button></li>
+          <li><button>8.000.000 bits/s.</button></li>
+        </ul>
+        <div class="explanation">Para taxas de transmissão, os prefixos são potências de 10: 1 Mbps = 10⁶ bits/s. As potências de 2 (2²⁰) aplicam-se a tamanhos de memória/arquivo (1 MB = 1.048.576 bytes). E note "b" minúsculo = bits.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">6. Na comutação por circuitos, o que acontece se um enlace ao longo da rota reservada falhar durante a comunicação?</p>
+        <ul class="options">
+          <li><button>Os dados são automaticamente reroteados por outro caminho, sem interrupção.</button></li>
+          <li><button data-correct>A conexão cai, pois toda a rota foi fixada no estabelecimento — é menos tolerante a falhas que a comutação por pacotes.</button></li>
+          <li><button>Nada: circuitos não dependem de enlaces físicos.</button></li>
+          <li><button>O circuito passa a operar em modo store-and-forward.</button></li>
+        </ul>
+        <div class="explanation">No circuito, todos os pacotes seguem a mesma rota reservada; se um enlace cai, a chamada cai. A comutação por pacotes roteia cada pacote independentemente e pode desviar de falhas, sendo mais robusta — em troca, é suscetível a congestionamento.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">7. (Dissertativa) Explique a diferença entre <em>serviço</em> e <em>protocolo</em> em uma arquitetura de camadas e por que essa distinção é importante.</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">Um <strong>serviço</strong> é o conjunto de operações (primitivas) que uma camada oferece à camada imediatamente acima; relaciona-se à <em>interface</em> entre as duas camadas e define <em>o quê</em> a camada faz, sem dizer <em>como</em> (análogo a um tipo abstrato de dados). Um <strong>protocolo</strong> é o conjunto de regras sobre formato e significado dos pacotes trocados entre as entidades <em>peer</em> (na mesma camada, em máquinas diferentes); relaciona-se à <em>implementação</em>. A distinção importa porque desacopla as duas coisas: pode-se mudar o protocolo livremente (otimizá-lo, trocá-lo) sem afetar o software das camadas superiores, desde que o serviço visível permaneça igual — exatamente um dos propósitos do layering.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">8. (Dissertativa) O que é o "problema do terminal escondido" em redes sem fio 802.11 e por que ele faz o CSMA funcionar pior do que em redes cabeadas?</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">No CSMA, a estação escuta o meio antes de transmitir para evitar colisões. Em uma rede sem fio, o alcance de rádio é limitado: suponha que A transmite para B, mas C está fora do alcance de A. Se C quer transmitir para B, ele escuta o meio e <em>não ouve</em> A (que está "escondido" dele), concluindo erroneamente que o canal está livre. C transmite e colide com A em B. Como nem todas as estações conseguem ouvir umas às outras (ao contrário do meio cabeado compartilhado, onde todos detectam a portadora), o "escutar antes de falar" não basta — o que motiva mecanismos como RTS/CTS, estudados no Cap. 4.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">9. (Dissertativa) Cite duas vantagens de organizar o software de rede em camadas e uma desvantagem possível.</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer"><strong>Vantagens:</strong> (1) redução da complexidade — cada camada resolve um subproblema bem definido e esconde seus detalhes das demais (ocultação de informação); (2) modularidade/substituibilidade — pode-se trocar a implementação ou o protocolo de uma camada sem afetar as outras, desde que a interface/serviço se mantenha (por exemplo, trocar Ethernet por 802.11 sob a camada de rede). <strong>Desvantagem:</strong> overhead — cada camada acrescenta cabeçalhos e processamento, e funções podem se repetir redundantemente em várias camadas (como o controle de erro), reduzindo a eficiência; o argumento fim-a-fim sugere que repetir controle de erro nas camadas baixas é, muitas vezes, desnecessário.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">10. (Dissertativa) Por que serviços não confiáveis (datagrama) coexistem com serviços confiáveis, em vez de todos usarem entrega garantida?</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">Primeiro, comunicação confiável (com confirmação/acknowledgement) pode simplesmente não estar disponível em uma dada camada — a Ethernet, por exemplo, não garante entrega confiável, e cabe às camadas superiores recuperar-se de perdas. Segundo, o overhead e os atrasos introduzidos pelas confirmações são inaceitáveis para certas aplicações: em voz sobre IP ou videoconferência (tempo real), é menos perturbador perder um pacote ocasional do que esperar por retransmissões, que causariam atrasos e travamentos. Por isso datagrama não confiável (rápido, sem conexão) e fluxo confiável coexistem, cada um servindo a necessidades diferentes — daí também o TCP e o UDP conviverem na camada de transporte.</div>
+      </div>
+
+    </section>
+
+    <section class="bibliography">
+      <h2>Bibliografia</h2>
+      <ul>
+        <li>TANENBAUM, A. S.; WETHERALL, D. J. <em>Computer Networks</em>. 5ª ed. Boston: Pearson/Prentice Hall, 2011 — Capítulo 1 (Introdução).</li>
+        <li>KUROSE, J. F.; ROSS, K. W. <em>Computer Networking: A Top-Down Approach</em>. 8ª ed. Pearson, 2021 — Capítulo 1 (visão alternativa, abordagem top-down). Site: <a href="https://gaia.cs.umass.edu/kurose_ross/" target="_blank" rel="noopener">https://gaia.cs.umass.edu/kurose_ross/</a></li>
+        <li>BRADEN, R. (ed.). <em>RFC 1122 — Requirements for Internet Hosts: Communication Layers</em>. IETF, 1989. <a href="https://www.rfc-editor.org/rfc/rfc1122" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc1122</a></li>
+        <li>CERF, V.; KAHN, R. <em>A Protocol for Packet Network Intercommunication</em>. IEEE Transactions on Communications, 1974 (origem do TCP/IP). <a href="https://www.rfc-editor.org/rfc/rfc675" target="_blank" rel="noopener">RFC 675 relacionado</a></li>
+        <li>ISO/IEC. <em>ISO/IEC 7498-1:1994 — Open Systems Interconnection: Basic Reference Model (modelo OSI)</em>. <a href="https://www.iso.org/standard/20269.html" target="_blank" rel="noopener">https://www.iso.org/standard/20269.html</a></li>
+        <li>CLOUDFLARE. <em>What is the OSI Model?</em> Cloudflare Learning Center. <a href="https://www.cloudflare.com/learning/ddos/glossary/open-systems-interconnection-model-osi/" target="_blank" rel="noopener">https://www.cloudflare.com/learning/ddos/glossary/open-systems-interconnection-model-osi/</a></li>
+        <li>WIKIPEDIA. <em>Circuit switching</em> e <em>Packet switching</em>. <a href="https://en.wikipedia.org/wiki/Packet_switching" target="_blank" rel="noopener">https://en.wikipedia.org/wiki/Packet_switching</a></li>
+      </ul>
+    </section>
+    <nav class="chapter-nav">
+      <span></span>
+      <a href="cap2.html">Próximo capítulo →</a>
+    </nav>
+  </main>
+  <script>
+    // ---- Widget 1: Explorador de camadas OSI vs TCP/IP ----
+    (function () {
+      const osi = [
+        { n: 7, name: 'Aplicação', pdu: 'APDU', resp: 'Protocolos úteis aos usuários (HTTP, SMTP, FTP, DNS).', ex: 'HTTP, SMTP, FTP, DNS' },
+        { n: 6, name: 'Apresentação', pdu: 'PPDU', resp: 'Sintaxe e semântica dos dados; codificação padrão "na rede".', ex: 'ASN.1, TLS (em parte), MIME' },
+        { n: 5, name: 'Sessão', pdu: 'SPDU', resp: 'Controle de diálogo, gerência de token e sincronização.', ex: 'RPC, NetBIOS' },
+        { n: 4, name: 'Transporte', pdu: 'TPDU', resp: 'Entrega fim-a-fim correta; divide os dados em unidades menores.', ex: 'TCP, UDP' },
+        { n: 3, name: 'Rede', pdu: 'Pacote', resp: 'Roteamento, congestionamento, QoS e interconexão de redes.', ex: 'IP, ICMP' },
+        { n: 2, name: 'Enlace (Data Link)', pdu: 'Frame', resp: 'Transforma o meio bruto em linha sem erros aparentes; enquadra dados. Inclui a subcamada MAC.', ex: 'Ethernet, 802.11, PPP' },
+        { n: 1, name: 'Física', pdu: 'Bit', resp: 'Transmite bits brutos pelo canal: voltagens, pinagem, duração do bit.', ex: 'cobre, fibra, rádio' }
+      ];
+      const tcpip = [
+        { n: 4, name: 'Aplicação', pdu: 'Dados', resp: 'Engloba sessão e apresentação; protocolos de alto nível.', ex: 'HTTP, SMTP, DNS, RTP' },
+        { n: 3, name: 'Transporte', pdu: 'Segmento', resp: 'Peers fim-a-fim; oferece os dois modos (confiável e não confiável).', ex: 'TCP, UDP' },
+        { n: 2, name: 'Inter-rede (Internet)', pdu: 'Pacote', resp: 'Pilar da arquitetura: injeta pacotes em qualquer rede e os entrega independentemente.', ex: 'IP, ICMP' },
+        { n: 1, name: 'Link', pdu: 'Frame', resp: 'Interface entre hosts e enlaces; o que linhas seriais e Ethernet devem fazer.', ex: 'Ethernet, 802.11, DSL, SONET' }
+      ];
+      function build(model, stackId, detailId) {
+        const stack = document.getElementById(stackId);
+        const detail = document.getElementById(detailId);
+        if (!stack || !detail) return;
+        model.forEach(L => {
+          const row = document.createElement('div');
+          row.className = 'layer-row';
+          row.innerHTML = '<span>' + L.n + '. ' + L.name + '</span><span class="pdu">PDU: ' + L.pdu + '</span>';
+          row.addEventListener('click', () => {
+            stack.querySelectorAll('.layer-row').forEach(r => r.classList.remove('selected'));
+            row.classList.add('selected');
+            detail.innerHTML = '<strong>' + L.name + ' (camada ' + L.n + ')</strong><br>' +
+              '<em>Responsabilidade:</em> ' + L.resp + '<br>' +
+              '<em>Exemplos de protocolos:</em> ' + L.ex + '<br>' +
+              '<em>Unidade de dados (PDU):</em> ' + L.pdu + '.';
+          });
+          stack.appendChild(row);
+        });
+      }
+      build(osi, 'osi-stack', 'osi-detail');
+      build(tcpip, 'tcpip-stack', 'tcpip-detail');
+    })();
+
+    // ---- Widget 2: Comutação de circuitos vs pacotes ----
+    (function () {
+      const net = document.getElementById('switch-net');
+      const sendBtn = document.getElementById('switch-send');
+      const status = document.getElementById('switch-status');
+      const modeBtns = document.querySelectorAll('#switch-mode button');
+      if (!net || !sendBtn) return;
+      let mode = 'circuit';
+      let busy = false;
+      const nodes = () => Array.from(net.querySelectorAll('.node'));
+      const links = () => Array.from(net.querySelectorAll('.link'));
+      function reset() {
+        nodes().forEach(n => n.classList.remove('active'));
+        links().forEach(l => l.classList.remove('active'));
+      }
+      modeBtns.forEach(b => b.addEventListener('click', () => {
+        if (busy) return;
+        modeBtns.forEach(x => x.classList.toggle('active', x === b));
+        mode = b.dataset.mode;
+        reset();
+        status.textContent = 'Modo selecionado: ' + (mode === 'circuit' ? 'circuitos' : 'pacotes') + '. Pronto.';
+      }));
+      function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+      async function run() {
+        if (busy) return;
+        busy = true; reset();
+        const ns = nodes(); const ls = links();
+        if (mode === 'circuit') {
+          status.textContent = 'Estabelecendo o circuito (reservando toda a rota)…';
+          for (let i = 0; i < ls.length; i++) { ls[i].classList.add('active'); ns[i].classList.add('active'); await sleep(350); }
+          ns[ns.length - 1].classList.add('active');
+          await sleep(350);
+          status.textContent = 'Circuito reservado A→D. Os bits fluem direto, com latência baixa e QoS garantida.';
+        } else {
+          status.textContent = 'Enviando pacote por store-and-forward (recebe inteiro, depois repassa)…';
+          for (let i = 0; i < ns.length; i++) {
+            reset();
+            ns[i].classList.add('active');
+            if (i > 0) ls[i - 1].classList.add('active');
+            status.textContent = 'Pacote armazenado no nó ' + ns[i].dataset.node + (i < ns.length - 1 ? ', encaminhando…' : ' (destino).');
+            await sleep(700);
+          }
+          status.textContent = 'Pacote entregue em D. Atraso acumulado por hop, porém robusto a falhas de enlace.';
+        }
+        busy = false;
+      }
+      sendBtn.addEventListener('click', run);
+    })();
+  </script>
+  <script src="../assets/widgets.js"></script>
+</body>
+</html>
