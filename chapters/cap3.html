@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Capítulo 3 — A Camada de Enlace de Dados | Redes de Computadores</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <style>
+    /* Estilos específicos dos widgets do Capítulo 3 (usam as variáveis de styles.css) */
+    .tab-buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+    .tab-buttons button { margin-top: 0; opacity: .55; }
+    .tab-buttons button.active { opacity: 1; outline: 2px solid var(--accent-2); }
+    .bitfield { font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
+    .crc-steps { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: .9rem; line-height: 1.5; }
+    .crc-steps .row { white-space: pre; }
+    .crc-steps .op { color: var(--muted); }
+    .crc-steps .rem { color: var(--accent-2); }
+    .crc-frame { margin-top: .75rem; }
+    .crc-frame .data { color: var(--accent); }
+    .crc-frame .chk { color: var(--accent-2); }
+    .hamming-bits { display: flex; flex-wrap: wrap; gap: .4rem; margin: .75rem 0; }
+    .hamming-bits .bit {
+      width: 2.6rem; height: 2.6rem; border-radius: 6px; border: 1px solid var(--border);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      cursor: pointer; font-family: ui-monospace, monospace; background: var(--surface-2);
+      transition: background .15s, border-color .15s;
+    }
+    .hamming-bits .bit .pos { font-size: .65rem; color: var(--muted); }
+    .hamming-bits .bit.parity { border-color: var(--accent); }
+    .hamming-bits .bit.data { border-color: var(--accent-2); }
+    .hamming-bits .bit.flipped { background: #3a1f1f; border-color: var(--wrong); box-shadow: 0 0 8px var(--wrong); }
+    .timeline { display: flex; flex-direction: column; gap: .5rem; margin-top: 1rem; }
+    .timeline .lane { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+    .timeline .lane-label { width: 5rem; font-family: 'Helvetica Neue', Arial, sans-serif; font-size: .8rem; color: var(--muted); }
+    .timeline .frame {
+      min-width: 2.2rem; height: 2.2rem; padding: 0 .3rem; border-radius: 5px; border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center; background: var(--surface-2);
+      font-family: ui-monospace, monospace; font-size: .85rem;
+    }
+    .timeline .frame.ok { border-color: var(--correct); background: #1d3320; }
+    .timeline .frame.lost { border-color: var(--wrong); background: #3a1f1f; text-decoration: line-through; }
+    .timeline .frame.retx { border-color: var(--accent-2); background: #3a3016; }
+    .timeline .frame.discard { opacity: .4; }
+    .timeline .frame.ack { border-color: var(--accent); background: #123230; font-size: .7rem; }
+    .legend { font-size: .8rem; color: var(--muted); margin-top: .75rem; display: flex; gap: 1rem; flex-wrap: wrap; }
+    .legend span::before { content: '■ '; }
+    .legend .l-ok::before { color: var(--correct); }
+    .legend .l-lost::before { color: var(--wrong); }
+    .legend .l-retx::before { color: var(--accent-2); }
+    .legend .l-ack::before { color: var(--accent); }
+    .field-row { display: flex; gap: .35rem; flex-wrap: wrap; margin: .75rem 0; }
+    .field-row .cell {
+      flex: 1 1 auto; min-width: 3rem; padding: .4rem .3rem; text-align: center; cursor: pointer;
+      border: 1px solid var(--border); border-radius: 5px; background: var(--surface-2);
+      font-family: 'Helvetica Neue', Arial, sans-serif; font-size: .78rem; transition: border-color .15s, background .15s;
+    }
+    .field-row .cell:hover { border-color: var(--accent); }
+    .field-row .cell.selected { border-color: var(--accent-2); background: #2c3540; }
+    .widget .detail { margin-top: 1rem; padding: .75rem; background: var(--surface-2); border-radius: 6px; font-size: .95rem; }
+    .widget .err { color: var(--wrong); font-size: .85rem; }
+    .widget .syndrome { font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <header class="chapter-header">
+    <p><a href="../index.html">← Índice</a></p>
+    <h1>Capítulo 3 — A Camada de Enlace de Dados</h1>
+    <p>Este capítulo estuda os algoritmos que permitem uma comunicação eficiente e confiável de quadros (<em>frames</em>) inteiros entre duas máquinas adjacentes — ou seja, ligadas por um canal que se comporta como um fio condutor que entrega os bits exatamente na ordem em que foram enviados. Os problemas centrais são: como delimitar quadros no fluxo de bits (enquadramento), como detectar e corrigir erros de transmissão (códigos de Hamming, paridade, checksums e CRC), e como evitar que um transmissor rápido afogue um receptor lento (controle de fluxo). A partir de protocolos elementares simplex, o capítulo constrói os protocolos de janela deslizante (1-bit, Go-Back-N e Selective Repeat) que estão na base de praticamente toda comunicação confiável, fechando com dois protocolos reais: PPP (sobre SONET) e ADSL.</p>
+  </header>
+  <main>
+    <section class="content-section">
+      <h2>3.1 Questões de Projeto da Camada de Enlace</h2>
+      <p>A camada de enlace usa os serviços da camada física (que apenas aceita um fluxo bruto de bits e tenta entregá-lo ao destino) para oferecer serviços à camada de rede. Suas funções principais são três: fornecer uma interface de serviço bem definida à camada de rede, lidar com erros de transmissão e regular o fluxo de dados para que receptores lentos não sejam afogados por transmissores rápidos. Para isso, a camada de enlace pega os pacotes que recebe da camada de rede e os encapsula em <strong>quadros (frames)</strong>, cada um com um cabeçalho (header), o campo de carga útil (payload, que contém o pacote) e um trailer. O gerenciamento de quadros é o coração do que essa camada faz.</p>
+
+      <h3>3.1.1 Serviços oferecidos à camada de rede</h3>
+      <p>A função essencial é transferir dados da camada de rede da máquina de origem para a camada de rede da máquina de destino. Conceitualmente, dois processos de enlace se comunicam usando um protocolo (comunicação virtual), embora a transmissão real desça à camada física. Três serviços razoáveis são oferecidos, em ordem crescente de confiabilidade:</p>
+      <ul>
+        <li><strong>Sem confirmação e sem conexão (unacknowledged connectionless):</strong> a origem envia quadros independentes sem que o destino os confirme e sem estabelecer conexão. Se um quadro se perde por ruído, nada é feito na camada de enlace — a recuperação fica para camadas superiores. Apropriado quando a taxa de erro é muito baixa (ex.: fibra) ou para tráfego em tempo real (voz), em que dados atrasados são piores que dados ausentes. A <strong>Ethernet</strong> é o exemplo clássico.</li>
+        <li><strong>Com confirmação e sem conexão (acknowledged connectionless):</strong> não há conexão lógica, mas cada quadro é confirmado (ACK) individualmente. O emissor sabe se o quadro chegou; se não chegar dentro de um intervalo, é reenviado. Útil em canais não confiáveis, como o sem fio — o <strong>802.11 (Wi-Fi)</strong> é o exemplo. Vale notar que confirmar na camada de enlace é apenas uma otimização, nunca um requisito.</li>
+        <li><strong>Com confirmação e orientado à conexão (acknowledged connection-oriented):</strong> o serviço mais sofisticado. Origem e destino estabelecem uma conexão antes de trocar dados; cada quadro é numerado e a camada garante que cada um chega exatamente uma vez e na ordem correta, fornecendo à camada de rede o equivalente a um fluxo de bits confiável. Passa por três fases: estabelecimento (inicializa variáveis e contadores), transferência e liberação da conexão. Apropriado para enlaces longos e não confiáveis (canal de satélite, circuito telefônico de longa distância).</li>
+      </ul>
+
+      <h3>3.1.2 Enquadramento (Framing)</h3>
+      <p>Como o fluxo de bits entregue pela física não é garantidamente livre de erros, a camada de enlace o quebra em quadros discretos e calcula um <em>checksum</em> para cada um, recomputado no destino para detectar erros. O desafio do enquadramento é permitir que o receptor encontre o início de cada quadro usando pouca banda. Quatro métodos:</p>
+      <ul>
+        <li><strong>Contagem de bytes (byte count):</strong> um campo no cabeçalho indica quantos bytes o quadro tem. Problema fatal: se a contagem for corrompida por um erro, o receptor perde a sincronização e não consegue achar o início do próximo quadro — por isso raramente é usado sozinho.</li>
+        <li><strong>Bytes de flag com byte stuffing:</strong> cada quadro começa e termina com um byte especial (FLAG). Se o byte de flag aparecer nos dados, insere-se antes dele um byte de escape (ESC); se um ESC aparecer nos dados, ele também é "escapado" com outro ESC. O receptor remove os escapes antes de entregar os dados. É o esquema (simplificado) usado pelo <strong>PPP</strong>.</li>
+        <li><strong>Bits de flag com bit stuffing:</strong> trabalha no nível de bits, permitindo quadros de qualquer número de bits. Desenvolvido para o <strong>HDLC</strong>: cada quadro começa e termina com o padrão <code>01111110</code> (0x7E). Sempre que o emissor encontra cinco 1s consecutivos nos dados, insere automaticamente um bit 0 ("stuffing"); o receptor, ao ver cinco 1s seguidos de um 0, remove esse 0 ("destuffing"). Garante densidade mínima de transições para sincronização — o USB usa esse esquema.</li>
+        <li><strong>Violações de codificação da camada física:</strong> usa-se redundância de codificação da física (como o 4B/5B, em que 16 dos 32 símbolos não são usados) para reservar símbolos que sinalizam início e fim de quadro, sem necessidade de stuffing.</li>
+      </ul>
+      <p>Na prática, muitos protocolos combinam métodos por segurança: Ethernet e 802.11 usam um <em>preâmbulo</em> bem conhecido (até 72 bits no 802.11) seguido de um campo de comprimento.</p>
+
+      <h3>3.1.3 Controle de erro</h3>
+      <p>Resolvido o enquadramento, vem o problema de garantir que todos os quadros sejam entregues à camada de rede do destino e na ordem certa. A solução usual é dar feedback ao emissor: o receptor envia quadros de controle com confirmações positivas (ACK) ou negativas (NAK). Mas e se o quadro — ou a própria confirmação — desaparecer completamente em uma rajada de ruído? O emissor ficaria esperando para sempre. A solução é introduzir <strong>temporizadores (timers)</strong>: ao transmitir, o emissor liga um timer dimensionado para expirar após o tempo necessário de ida e volta; se o ACK não chegar a tempo, o quadro é retransmitido. Isso cria um novo risco — o receptor pode aceitar o mesmo quadro duas vezes —, resolvido atribuindo <strong>números de sequência</strong> aos quadros, para que o receptor distinga retransmissões de originais.</p>
+
+      <h3>3.1.4 Controle de fluxo</h3>
+      <p>Outra questão central é o que fazer quando o emissor quer transmitir sistematicamente mais rápido do que o receptor consegue aceitar (ex.: um servidor potente respondendo a um celular). Mesmo sem erros, o receptor lento perderá quadros. Há duas abordagens: o <strong>controle de fluxo baseado em feedback (feedback-based)</strong>, em que o receptor envia informação autorizando ou regulando o envio (estudado neste capítulo); e o <strong>controle de fluxo baseado em taxa (rate-based)</strong>, em que o protocolo limita intrinsecamente a taxa de envio sem feedback (mais comum na camada de transporte). Na prática, muito do hardware moderno (NICs) opera em "wire speed", tratando quadros tão rápido quanto chegam, deixando o controle de fluxo para camadas superiores.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §3.1 (pp. 194–202)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>3.2 Detecção e Correção de Erros</h2>
+      <p>Erros de transmissão são inevitáveis: canais como fibra têm taxas de erro minúsculas, mas enlaces sem fio e <em>local loops</em> antigos erram ordens de magnitude mais. As soluções adicionam <strong>redundância</strong> aos dados e seguem duas estratégias. Os <strong>códigos corretores de erro (error-correcting codes)</strong> incluem redundância suficiente para que o receptor deduza o que os dados originais deviam ser — também chamado de <strong>FEC (Forward Error Correction)</strong>, usado em canais ruidosos onde retransmitir seria tão sujeito a erro quanto a primeira transmissão. Os <strong>códigos detectores de erro (error-detecting codes)</strong> incluem redundância apenas o bastante para detectar que houve erro, pedindo retransmissão — mais baratos em canais confiáveis como fibra.</p>
+      <p>O tipo de erro importa: um modelo são erros <strong>isolados</strong> (de um único bit), causados por ruído térmico; outro são erros em <strong>rajada (burst)</strong>, típicos de desvanecimento em rádio ou interferência. Rajadas têm vantagem (em blocos de 1000 bits com taxa 0,001, erros independentes afetariam quase todos os blocos, enquanto rajadas de 100 afetariam só 1 em 100) e desvantagem (são mais difíceis de corrigir). Há ainda o <strong>canal de apagamento (erasure channel)</strong>, em que a posição do erro é conhecida — mais fácil de corrigir.</p>
+
+      <h3>3.2.1 Códigos corretores de erro</h3>
+      <p>O livro examina quatro códigos corretores: <strong>códigos de Hamming</strong>, <strong>códigos convolucionais binários</strong>, <strong>códigos de Reed-Solomon</strong> e <strong>códigos LDPC (Low-Density Parity Check)</strong>. Um quadro tem <em>m</em> bits de dados (mensagem) e <em>r</em> bits redundantes (de verificação), totalizando uma <strong>palavra-código (codeword)</strong> de <em>n = m + r</em> bits — uma codeword <em>(n, m)</em>. A fração que carrega informação útil, <em>m/n</em>, é a <strong>taxa do código (code rate)</strong>.</p>
+      <p>O conceito central é a <strong>distância de Hamming</strong>: o número de posições de bit em que duas codewords diferem (obtida pelo XOR das duas e a contagem de 1s no resultado). Para converter uma codeword em outra a uma distância <em>d</em>, são necessários <em>d</em> erros de bit único. As propriedades de detecção/correção dependem da distância mínima do código:</p>
+      <ul>
+        <li>Para <strong>detectar <em>d</em> erros</strong>, é preciso uma distância <strong>d + 1</strong> (assim <em>d</em> erros nunca transformam uma codeword válida em outra válida).</li>
+        <li>Para <strong>corrigir <em>d</em> erros</strong>, é preciso uma distância <strong>2d + 1</strong> (a codeword original continua a mais próxima mesmo com <em>d</em> erros).</li>
+      </ul>
+      <p>Para corrigir erros de bit único com <em>m</em> bits de dados e <em>r</em> de verificação, o limite teórico é <strong>(m + r + 1) ≤ 2<sup>r</sup></strong>. O <strong>código de Hamming</strong> atinge esse limite: numera-se os bits a partir de 1; as posições que são potências de 2 (1, 2, 4, 8, …) são bits de paridade, o restante são dados. Cada bit de dados na posição <em>k</em> é verificado pelos bits de paridade cujas posições aparecem na decomposição de <em>k</em> em potências de 2 (ex.: a posição 11 = 1 + 2 + 8 é verificada pelos bits 1, 2 e 8). No destino, recomputam-se as paridades; o conjunto de resultados forma a <strong>síndrome (syndrome)</strong>, cujo valor numérico aponta exatamente a posição do bit errado (síndrome 0101 = 5 indica erro no bit 5). Distância 3: corrige 1 erro ou detecta 2.</p>
+      <p>Os <strong>códigos convolucionais</strong> (ex.: o código da NASA de taxa 1/2 e constraint length 7, usado no 802.11 e nas missões Voyager) não são de bloco: um codificador com memória processa uma sequência contínua de bits; a decodificação usa o algoritmo de <strong>Viterbi</strong> e se beneficia da <strong>decodificação soft-decision</strong> (que trata a incerteza analógica de cada bit). Os <strong>Reed-Solomon</strong> operam sobre símbolos de <em>m</em> bits (o (255, 233) corrige até 16 erros de símbolo) e são ótimos contra rajadas — usados em DSL, CD/DVD/Blu-ray, satélite. Os <strong>LDPC</strong>, reinventados em 1995, superam os demais para blocos grandes e estão em DVB, Ethernet de 10 Gbps e no 802.11 mais recente.</p>
+
+      <h3>3.2.2 Códigos detectores de erro</h3>
+      <p>Em canais de boa qualidade (cobre, fibra), detecção + retransmissão costuma ser mais eficiente que correção. O livro vê três códigos detectores, todos lineares e sistemáticos:</p>
+      <ul>
+        <li><strong>Paridade (parity):</strong> um único bit de paridade anexado, escolhido para tornar par (ou ímpar) o número de 1s — equivale ao XOR dos bits de dados. Distância 2: detecta qualquer erro de bit único. Uma única paridade detecta uma rajada longa com probabilidade só de 0,5; usar uma paridade por linha de uma matriz, combinada com <strong>interleaving</strong> (computar paridade por coluna mas transmitir por linha), espalha rajadas e permite detectá-las.</li>
+        <li><strong>Checksums:</strong> grupos de bits de verificação calculados por soma. O <strong>checksum da Internet</strong> (16 bits, usado em pacotes IP) opera sobre palavras em aritmética de complemento de um. É simples mas fraco: não detecta deleção/adição de zeros, troca de partes da mensagem nem certos rearranjos. O <strong>checksum de Fletcher</strong> acrescenta um componente posicional (produto do dado pela sua posição), detectando melhor mudanças de ordem.</li>
+        <li><strong>CRC (Cyclic Redundancy Check):</strong> também chamado código polinomial, é o detector mais difundido na camada de enlace. Trata cadeias de bits como polinômios com coeficientes 0 e 1; a aritmética é módulo 2 (soma e subtração são ambas XOR, sem vai-um nem empréstimo).</li>
+      </ul>
+      <p>O CRC usa um <strong>polinômio gerador <em>G(x)</em></strong> acordado entre emissor e receptor, cujos bits de maior e menor ordem devem ser 1. Sendo <em>r</em> o grau de <em>G(x)</em>, o algoritmo é: (1) anexar <em>r</em> zeros ao fim do quadro <em>M(x)</em>, formando <em>x<sup>r</sup>M(x)</em>; (2) dividir, módulo 2, essa cadeia por <em>G(x)</em>; (3) subtrair (XOR) o resto do <em>x<sup>r</sup>M(x)</em> — o resultado é o quadro transmitido <em>T(x)</em>, que por construção é divisível por <em>G(x)</em>. No destino, se a divisão por <em>G(x)</em> deixar resto, houve erro. Um <em>G(x)</em> bem escolhido detecta: todos os erros de bit único (se tiver dois ou mais termos), todos os erros duplos (se não dividir <em>x<sup>k</sup>+1</em> para <em>k</em> até o tamanho do quadro), todos os números ímpares de erros (se <em>x+1</em> for fator de <em>G(x)</em>) e todas as rajadas de comprimento ≤ <em>r</em>. O polinômio padrão IEEE 802 (CRC-32) é amplamente usado, embora buscas exaustivas (Castagnoli, Koopman) tenham achado CRCs com melhor distância de Hamming. O cálculo é trivial em hardware com registradores de deslocamento, por isso quase toda LAN (Ethernet, 802.11) e enlaces ponto-a-ponto (packets over SONET) usam CRC.</p>
+
+      <div class="widget">
+        <h4>Demonstração interativa: código de Hamming(7,4)</h4>
+        <p>Digite 4 bits de dados. O widget posiciona os bits nas posições 3, 5, 6 e 7 e calcula os bits de paridade (posições 1, 2 e 4) com <strong>paridade par</strong>. Depois clique em qualquer bit da codeword para invertê-lo (simular um erro no canal): o widget recalcula a síndrome e localiza a posição do bit corrompido.</p>
+        <label for="ham-data">Bits de dados (d1 d2 d3 d4):</label>
+        <input id="ham-data" class="bitfield" type="text" maxlength="4" value="1011" size="6" style="background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:.3rem .5rem;">
+        <button id="ham-build">Codificar</button>
+        <p style="font-size:.85rem;color:var(--muted);">Posições <strong>1, 2, 4</strong> = paridade (borda verde) · <strong>3, 5, 6, 7</strong> = dados (borda âmbar). Clique para inverter.</p>
+        <div id="ham-bits" class="hamming-bits"></div>
+        <div id="ham-result" class="detail"></div>
+      </div>
+
+      <div class="widget">
+        <h4>Calculadora de CRC passo a passo</h4>
+        <p>Informe os bits de dados <em>M(x)</em> e o polinômio gerador <em>G(x)</em> (preset didático CRC-4 = <code>10011</code>, ou seja <em>x<sup>4</sup>+x+1</em>). O widget anexa <em>r</em> zeros, executa a divisão longa por XOR mostrando cada passo, e exibe o quadro transmitido (dados + CRC). Exemplo do livro: dados <code>1101011111</code> com gerador <code>10011</code> → resto <code>0010</code>.</p>
+        <label for="crc-data">Dados M(x) em binário:</label>
+        <input id="crc-data" class="bitfield" type="text" value="1101011111" size="20" style="background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:.3rem .5rem;">
+        <label for="crc-gen">Polinômio gerador G(x):</label>
+        <input id="crc-gen" class="bitfield" type="text" value="10011" size="12" style="background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:.3rem .5rem;">
+        <button id="crc-go">Calcular CRC</button>
+        <div id="crc-out"></div>
+      </div>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §3.2 (pp. 202–215)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>3.3 Protocolos Elementares de Enlace</h2>
+      <p>Para introduzir os protocolos, o livro parte de algumas premissas e três protocolos de complexidade crescente. Assume-se que as camadas física, de enlace e de rede são processos independentes que trocam mensagens; parte do enlace e a física rodam em hardware dedicado, a <strong>NIC (Network Interface Card)</strong>. A máquina <em>A</em> quer enviar um fluxo longo de dados confiável e orientado à conexão para <em>B</em>, sempre tem dados a enviar e nunca trava. Procedimentos de biblioteca <code>to_physical_layer</code>/<code>from_physical_layer</code> enviam e recebem quadros (e tratam o checksum); <code>to_network_layer</code>/<code>from_network_layer</code> fazem a ponte com a camada de rede; <code>wait_for_event</code> bloqueia até algo acontecer (chegada de quadro, erro de checksum, timeout). Um quadro tem quatro campos: <em>kind</em> (data/ack/nak), <em>seq</em> (número de sequência), <em>ack</em> (confirmação) e <em>info</em> (o pacote). É fundamental que o cabeçalho do quadro <strong>nunca</strong> seja entregue à camada de rede — manter as camadas separadas permite trocar a NIC sem alterar o software de rede.</p>
+
+      <h3>3.3.1 Protocolo simplex utópico (Utopia)</h3>
+      <p>O protocolo mais simples possível: dados fluem em uma só direção, as camadas de rede estão sempre prontas, o tempo de processamento é ignorável e <strong>o canal nunca erra nem perde quadros</strong>. Sem números de sequência nem confirmações. O emissor fica num laço infinito: pega um pacote da camada de rede, monta o quadro e o envia. O receptor espera a chegada de um quadro, copia o conteúdo e o entrega à rede. Irrealista, serve apenas para mostrar a estrutura básica.</p>
+
+      <h3>3.3.2 Stop-and-wait para canal sem erros</h3>
+      <p>Aqui ataca-se o <strong>controle de fluxo</strong>: impedir que o emissor afogue um receptor de buffer e velocidade finitos, ainda em um canal sem erros. A solução geral é o feedback: após entregar um pacote à sua camada de rede, o receptor envia de volta um pequeno quadro "dummy" (uma confirmação) que dá ao emissor permissão para enviar o próximo. Protocolos em que o emissor envia um quadro e espera a confirmação antes de prosseguir são chamados <strong>stop-and-wait</strong>. Embora o tráfego de dados seja simplex, os quadros viajam nos dois sentidos, exigindo um canal ao menos half-duplex. O conteúdo do quadro de confirmação é irrelevante — só a sua chegada importa.</p>
+
+      <h3>3.3.3 Stop-and-wait para canal ruidoso (PAR/ARQ)</h3>
+      <p>Agora o canal pode danificar ou perder quadros completos. A ideia ingênua — adicionar apenas um timer e retransmitir no timeout — tem uma <strong>falha fatal</strong>: se o quadro chega bem mas a <em>confirmação</em> se perde, o emissor expira e reenvia o quadro; o receptor não tem como saber que é uma duplicata e a entrega à camada de rede, duplicando dados sem que o erro seja detectado. A solução é o emissor colocar um <strong>número de sequência</strong> no cabeçalho de cada quadro, para o receptor distinguir um quadro novo de uma retransmissão e descartar duplicatas.</p>
+      <p>A única ambiguidade é entre um quadro <em>m</em> e seu sucessor imediato <em>m+1</em>, de modo que um número de sequência de <strong>1 bit (0 ou 1)</strong> basta. O emissor guarda <code>next_frame_to_send</code> e o receptor guarda <code>frame_expected</code>; um quadro com o número esperado é aceito, entregue e confirmado, e o número esperado é incrementado módulo 2. Protocolos em que o emissor aguarda uma confirmação positiva antes de avançar são chamados <strong>ARQ (Automatic Repeat reQuest)</strong> ou <strong>PAR (Positive Acknowledgement with Retransmission)</strong>. Após transmitir, o emissor liga o timer; só quando ele expira é seguro presumir perda e reenviar. Se o timeout for curto demais, há retransmissões desnecessárias — não comprometem a correção, mas prejudicam o desempenho.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §3.3 (pp. 215–226)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>3.4 Protocolos de Janela Deslizante (Sliding Window)</h2>
+      <p>Os protocolos anteriores eram simplex; na prática é preciso transmitir nos dois sentidos. Em vez de usar dois enlaces separados (desperdiçando o canal reverso), pode-se intercalar quadros de dados e de confirmação no mesmo enlace, distinguindo-os pelo campo <em>kind</em>. Uma melhoria adicional é o <strong>piggybacking</strong>: em vez de enviar uma confirmação separada, o receptor a "pega carona" no campo <em>ack</em> do próximo quadro de dados que ele mesmo enviar — economizando cabeçalho, checksum e processamento. O risco é esperar tempo demais por um quadro de dados de retorno e estourar o timer do emissor; resolve-se esperando um tempo fixo curto antes de mandar um ACK separado.</p>
+      <p>A essência dos protocolos de janela deslizante: a cada instante, o emissor mantém uma <strong>janela de envio (sending window)</strong> com os números de sequência que pode transmitir, e o receptor mantém uma <strong>janela de recepção (receiving window)</strong> com os que aceita. Os números variam de 0 a 2<sup>n</sup>−1 (cabendo em um campo de <em>n</em> bits). Quando chega um pacote novo, a borda superior da janela do emissor avança; quando chega um ACK, a borda inferior avança. Os quadros dentro da janela do emissor já foram enviados mas ainda não confirmados, então ele precisa de <em>n</em> buffers para retransmiti-los. O requisito de entregar os pacotes à camada de rede <strong>em ordem</strong> permanece.</p>
+
+      <h3>3.4.1 Protocolo de janela deslizante de 1 bit</h3>
+      <p>Com janela de tamanho 1, o protocolo é essencialmente stop-and-wait, mas agora bidirecional: o emissor transmite um quadro e espera o ACK antes do próximo. Cada lado mantém <code>next_frame_to_send</code> e <code>frame_expected</code> (0 ou 1). O protocolo é correto sob timeouts e perdas — nenhuma combinação causa entrega de duplicatas ou deadlock. Porém há uma sutileza: se <strong>ambos os lados começam a transmitir simultaneamente</strong>, seus primeiros quadros se cruzam e metade dos quadros recebidos vira duplicata (embora sem erros de transmissão), e múltiplos timeouts prematuros podem fazer cada quadro ser enviado três ou mais vezes, desperdiçando banda.</p>
+
+      <h3>O problema de eficiência e o produto banda-atraso</h3>
+      <p>Stop-and-wait é desastroso quando o tempo de ida e volta é grande. Considere um canal de satélite de 50 kbps com atraso de propagação de 500 ms ida-e-volta: enviando um quadro de 1000 bits, o emissor fica bloqueado 500/520 ≈ <strong>96% do tempo</strong>, usando só ~4% da banda. A solução é o <strong>pipelining</strong>: permitir até <em>w</em> quadros em trânsito antes de bloquear. A capacidade do canal é o <strong>produto banda-atraso (bandwidth-delay product, BD)</strong> = banda (bits/s) × tempo de trânsito de ida; o tamanho ideal de janela é <strong>w = 2·BD + 1</strong> (o dobro, mais 1, considerando ida e volta). A utilização do enlace fica limitada por <strong>w / (1 + 2·BD)</strong>. Quando o produto banda-atraso é grande (alta banda ou grande atraso), é preciso uma janela grande, ou o emissor esgota a janela e fica ocioso.</p>
+
+      <h3>3.4.2 Protocolo Go-Back-N</h3>
+      <p>Com pipelining surge a questão: o que fazer quando um quadro no meio de um fluxo longo é perdido ou danificado? No <strong>Go-Back-N (GBN)</strong>, o receptor simplesmente <strong>descarta todos os quadros subsequentes</strong> ao erro e não envia ACKs para eles — equivale a uma <em>janela de recepção de tamanho 1</em>. Quando o timer do emissor expira, ele <strong>retransmite todos os quadros não confirmados em ordem</strong>, a partir do que se perdeu. Simples e barato em buffers no receptor, mas desperdiça muita banda se a taxa de erro for alta. O GBN usa <strong>confirmação cumulativa</strong>: um ACK para o quadro <em>n</em> confirma também todos os anteriores (<em>n</em>−1, <em>n</em>−2, …), o que ajuda quando ACKs intermediários se perdem. O número máximo de quadros pendentes deve ser restrito a <strong>MAX_SEQ</strong> (e não MAX_SEQ+1), senão o receptor não consegue distinguir uma retransmissão completa de uma rodada nova de quadros.</p>
+
+      <h3>3.4.3 Protocolo de Repetição Seletiva (Selective Repeat)</h3>
+      <p>O GBN é bom quando os erros são raros; em linhas ruins, desperdiça banda. A alternativa, <strong>Selective Repeat (SR)</strong>, deixa o receptor <strong>aceitar e armazenar (buffer) os quadros corretos que chegam depois do quadro danificado</strong>. Quando o timer expira, o emissor retransmite <strong>somente</strong> o quadro mais antigo não confirmado, não todos. Isso corresponde a uma janela de recepção maior que 1. O SR costuma ser combinado com <strong>NAK (confirmação negativa)</strong>: ao detectar erro de checksum ou um quadro fora de ordem, o receptor envia um NAK pedindo a retransmissão antes mesmo do timeout, acelerando a recuperação.</p>
+      <p>A recepção fora de ordem impõe uma restrição crucial: o tamanho da janela deve ser <strong>no máximo metade do espaço de números de sequência</strong>, isto é, <strong>(MAX_SEQ + 1)/2</strong>. Caso contrário, após o receptor avançar sua janela, o novo intervalo de números válidos se sobrepõe ao antigo, e ele não consegue distinguir retransmissões (todas as confirmações se perderam) de quadros novos (todas chegaram) — o que faria uma duplicata ser entregue como pacote novo. Com 3 bits (números 0–7), a janela deve ser 4. O número de <strong>buffers</strong> (e de <strong>timers</strong>) necessários é igual ao tamanho da janela, não ao espaço de sequência — quadro <em>i</em> vai no buffer <em>i</em> mod (tamanho da janela). O SR também usa um <strong>timer auxiliar (ack_timer)</strong> para enviar um ACK separado quando não há tráfego reverso para piggyback; esse timer deve ser bem mais curto que o timer de retransmissão de dados.</p>
+
+      <div class="widget">
+        <h4>Simulador de janela deslizante: Go-Back-N vs Selective Repeat</h4>
+        <p>Oito quadros (0–7) são enviados em pipeline. Escolha o modo e clique em "perder quadro <em>k</em>" para simular a perda de um quadro no canal. A linha do tempo mostra, em cada modo, quais quadros são <strong>descartados</strong> (GBN) ou <strong>armazenados</strong> (SR) pelo receptor e quais precisam ser <strong>retransmitidos</strong> após o timeout.</p>
+        <div class="tab-buttons" id="sw-tabs">
+          <button data-mode="gbn" class="active">Go-Back-N</button>
+          <button data-mode="sr">Selective Repeat</button>
+        </div>
+        <label for="sw-lost">Perder quadro nº:</label>
+        <select id="sw-lost" style="background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:.3rem .5rem;">
+          <option>0</option><option>1</option><option selected>2</option><option>3</option>
+          <option>4</option><option>5</option><option>6</option><option>7</option>
+        </select>
+        <button id="sw-run">Simular perda</button>
+        <div id="sw-timeline" class="timeline"></div>
+        <div class="legend">
+          <span class="l-ok">recebido OK</span>
+          <span class="l-lost">perdido</span>
+          <span class="l-retx">retransmitido</span>
+          <span>descartado (cinza)</span>
+        </div>
+        <div id="sw-explain" class="detail"></div>
+      </div>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §3.4 (pp. 226–244)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>3.5 Exemplos de Protocolos de Enlace</h2>
+      <p>Dentro de um prédio usam-se LANs (Capítulo 4); a infraestrutura de longa distância, porém, é construída a partir de enlaces ponto-a-ponto. O livro examina dois casos comuns na Internet, ambos usando o <strong>PPP (Point-to-Point Protocol)</strong>, definido nas RFCs 1661 e 1662: pacotes sobre SONET (fibra óptica de backbone, conectando roteadores de um ISP) e ADSL (no <em>local loop</em> telefônico, na borda da Internet).</p>
+
+      <h3>3.5.1 Pacote sobre SONET (PPP)</h3>
+      <p>SONET é o protocolo de camada física mais comum em fibra de longa distância, fornecendo um fluxo de bits a taxa fixa (ex.: 2,4 Gbps num enlace OC-48) organizado em cargas de bytes que recorrem a cada 125 µs, haja ou não dados. Para distinguir pacotes ocasionais nesse fluxo contínuo, é preciso enquadramento — papel do PPP, que roda nos roteadores IP. O PPP melhora o antigo <strong>SLIP</strong> e oferece três recursos: (1) um método de enquadramento que delimita quadros sem ambiguidade e trata detecção de erro; (2) o <strong>LCP (Link Control Protocol)</strong>, que estabelece, testa, negocia opções e encerra enlaces; (3) uma forma de negociar opções de camada de rede via um <strong>NCP (Network Control Protocol)</strong> distinto para cada protocolo de rede suportado.</p>
+      <p>O formato do quadro PPP foi escolhido para se assemelhar ao <strong>HDLC</strong>, mas a diferença principal é que o PPP é <strong>orientado a bytes</strong> (usa byte stuffing, quadros com número inteiro de bytes), enquanto o HDLC é orientado a bits. Os quadros começam e terminam com o byte de flag <code>0x7E (01111110)</code>; o escape é <code>0x7D</code> (XOR com 0x20). Os campos: <em>Flag</em>, <em>Address</em> (sempre <code>11111111</code> = todas as estações aceitam, evitando atribuir endereços), <em>Control</em> (padrão <code>00000011</code> = quadro não numerado/unnumbered), <em>Protocol</em> (1 ou 2 bytes, indica que protocolo está na carga), <em>Payload</em> (variável, padrão 1500 bytes), <em>Checksum</em> (2 ou 4 bytes — o de 4 bytes é o mesmo CRC-32 do IEEE 802) e <em>Flag</em> final. Na Internet, o PPP é quase sempre usado em modo não numerado, oferecendo serviço sem conexão e sem confirmação (a confiabilidade fica para camadas superiores). Sobre SONET, a carga do PPP é "embaralhada" (scrambled) para garantir transições de bits suficientes à sincronização. O enlace PPP passa por estados <em>DEAD → ESTABLISH → AUTHENTICATE → NETWORK → OPEN → TERMINATE</em>.</p>
+
+      <h3>3.5.2 ADSL (Asymmetric Digital Subscriber Loop)</h3>
+      <p>O ADSL conecta milhões de assinantes residenciais à Internet a taxas de megabits/s sobre o mesmo <em>local loop</em> telefônico usado para a telefonia comum. Um modem DSL na casa do cliente envia bits pelo local loop até um <strong>DSLAM (DSL Access Multiplexer)</strong> na central da operadora, onde os pacotes IP são extraídos e entram na rede do ISP. A pilha de protocolos do ADSL, de baixo para cima: a <strong>camada física ADSL</strong> (modulação OFDM, também chamada <em>discrete multitone</em>), depois <strong>ATM (Asynchronous Transfer Mode)</strong>, depois <strong>AAL5 (ATM Adaptation Layer 5)</strong>, depois <strong>PPP</strong> e, no topo, IP.</p>
+      <p>O <strong>ATM</strong> é uma tecnologia de enlace orientada à conexão baseada em <strong>células de tamanho fixo</strong> de 53 bytes (48 de carga + 5 de cabeçalho); cada célula carrega um identificador de <strong>circuito virtual</strong> para encaminhamento. Células pequenas permitem dividir a banda em fatias finas, útil para misturar voz e dados sem grandes variações de atraso. O ATM foi lançado com enorme expectativa de unificar voz, dados e TV, mas — por problemas de timing, implementação e política semelhantes aos do OSI — não dominou; sobrevive em nichos como linhas de acesso DSL e enlaces de backbone telefônico (o tamanho de 48 bytes foi um compromisso político entre Europa, que queria 32, e EUA, que queria 64). Os dados são mapeados em células pela camada de adaptação <strong>AAL5</strong>, cujo quadro tem um <em>trailer</em> com comprimento e um <strong>CRC de 4 bytes</strong> (o mesmo do PPP e das LANs 802). No caso do ADSL, usa-se o padrão <strong>PPPoA (PPP over ATM)</strong> (RFC 2364): apenas os campos <em>Protocol</em> e <em>Payload</em> do PPP entram na carga AAL5 — o enquadramento e o CRC do PPP são dispensados porque o ATM/AAL5 já os fornecem. Como o ADSL é um canal mais ruidoso que o SONET, ele soma um código corretor Reed-Solomon e um CRC de 1 byte na camada física ao CRC do AAL5, formando um esquema de recuperação de erro mais sofisticado.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §3.5 (pp. 244–250)</p>
+    </section>
+    <section class="conclusion">
+      <h2>Conclusão</h2>
+      <p>A tarefa da camada de enlace é converter o fluxo bruto de bits da camada física em um fluxo de <strong>quadros</strong> útil para a camada de rede, oferecendo serviços com níveis variados de confiabilidade — desde sem conexão e sem confirmação até orientado à conexão e confiável. Para isso, ela resolve quatro problemas centrais que reaparecem em camadas superiores e por isso valem o estudo na sua forma mais pura aqui:</p>
+      <ul>
+        <li><strong>Enquadramento:</strong> delimitar quadros por contagem de bytes, byte stuffing, bit stuffing ou violações de codificação física.</li>
+        <li><strong>Detecção e correção de erros:</strong> redundância matemática — códigos corretores (Hamming, convolucionais, Reed-Solomon, LDPC) governados pela distância de Hamming, e códigos detectores (paridade, checksums e, sobretudo, o CRC) usados em quase toda LAN e enlace ponto-a-ponto.</li>
+        <li><strong>Controle de erro:</strong> ACKs/NAKs, timers e números de sequência, formalizados nos protocolos ARQ/PAR (stop-and-wait).</li>
+        <li><strong>Controle de fluxo e eficiência:</strong> o mecanismo de <strong>janela deslizante</strong>, que integra controle de erro e de fluxo, usa piggybacking e pipelining para vencer o produto banda-atraso. Suas duas estratégias de recuperação — <strong>Go-Back-N</strong> (descarta e retransmite tudo após o erro; receptor simples) e <strong>Selective Repeat</strong> (armazena os corretos e retransmite só o que falta; janela ≤ metade do espaço de sequência) — representam o trade-off clássico entre uso de banda e memória.</li>
+      </ul>
+      <p>Na prática, a Internet usa o <strong>PPP</strong> como protocolo de enlace principal em enlaces ponto-a-ponto, carregando pacotes sobre SONET (backbone) e ADSL (residência, sobre ATM/AAL5), com CRC para detecção de erro. Esses conceitos — enquadramento, números de sequência, janelas e confirmações — voltarão, em escala maior, na camada de transporte.</p>
+    </section>
+
+    <section class="exercises">
+      <h2>Exercícios</h2>
+
+      <div class="quiz" data-quiz>
+        <p class="question">1. Os caracteres a transmitir são A=<code>01000111</code>, B=<code>11100011</code>, FLAG=<code>01111110</code>, ESC=<code>11100000</code>, e o quadro contém os bytes <strong>A B ESC FLAG</strong>. Usando <em>byte stuffing</em> com flags, qual byte recebe um ESC inserido antes dele na saída?</p>
+        <ul class="options">
+          <li><button>O byte A, por ser o primeiro</button></li>
+          <li><button data-correct>Tanto o byte ESC quanto o byte FLAG que aparecem nos dados</button></li>
+          <li><button>Apenas o byte FLAG</button></li>
+          <li><button>Nenhum, pois byte stuffing não usa ESC</button></li>
+        </ul>
+        <div class="explanation">No byte stuffing, o emissor insere um ESC antes de cada byte de dados que coincida com FLAG <strong>ou</strong> com o próprio ESC. Como os dados contêm um ESC e um FLAG, ambos são "escapados": a saída fica A · B · ESC ESC · ESC FLAG.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">2. Para um código <strong>corrigir</strong> com segurança até <em>d</em> erros de bit, qual deve ser sua distância de Hamming mínima?</p>
+        <ul class="options">
+          <li><button>d</button></li>
+          <li><button>d + 1</button></li>
+          <li><button data-correct>2d + 1</button></li>
+          <li><button>2d</button></li>
+        </ul>
+        <div class="explanation">Para <em>detectar</em> d erros basta distância d + 1; para <em>corrigir</em> d erros é preciso distância 2d + 1, de modo que, mesmo com d erros, a palavra-código original continue sendo a mais próxima e seja unicamente identificável.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">3. No protocolo <strong>stop-and-wait para canal ruidoso</strong>, por que um número de sequência de apenas <strong>1 bit</strong> é suficiente?</p>
+        <ul class="options">
+          <li><button>Porque o canal nunca perde quadros</button></li>
+          <li><button data-correct>Porque a única ambiguidade possível é entre um quadro e seu sucessor/antecessor imediato</button></li>
+          <li><button>Porque a janela tem tamanho infinito</button></li>
+          <li><button>Porque o CRC já garante a ordenação</button></li>
+        </ul>
+        <div class="explanation">Como o emissor só envia o quadro <em>m+1</em> depois de confirmar <em>m</em>, em qualquer instante a única confusão possível é distinguir um quadro de sua retransmissão imediata. Um bit (0/1, alternando módulo 2) basta para isso.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">4. Num canal de 4 kbps com atraso de propagação de 20 ms, o <em>stop-and-wait</em> só atinge eficiência ≥ 50% quando o quadro é grande o bastante. Qual conceito determina esse limiar?</p>
+        <ul class="options">
+          <li><button data-correct>O produto banda-atraso: o tempo de transmissão do quadro precisa ser comparável ao tempo de ida e volta</button></li>
+          <li><button>O número de bits do checksum</button></li>
+          <li><button>A distância de Hamming do código</button></li>
+          <li><button>O tamanho do byte de flag</button></li>
+        </ul>
+        <div class="explanation">A eficiência do stop-and-wait é aproximadamente T<sub>quadro</sub> / (T<sub>quadro</sub> + 2·T<sub>prop</sub>). Para ≥ 50%, o tempo de transmissão do quadro deve ser ao menos igual ao atraso de ida e volta (2·T<sub>prop</sub>) — logo o quadro precisa ser suficientemente grande. É o efeito do produto banda-atraso.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">5. Com número de sequência de <strong>3 bits</strong> (0–7), qual o maior tamanho de janela válido para o <strong>Selective Repeat</strong>?</p>
+        <ul class="options">
+          <li><button>7</button></li>
+          <li><button>8</button></li>
+          <li><button data-correct>4</button></li>
+          <li><button>3</button></li>
+        </ul>
+        <div class="explanation">No SR, a janela deve ser no máximo metade do espaço de sequência, (MAX_SEQ+1)/2 = 8/2 = 4, para evitar sobreposição entre o intervalo novo e o antigo de números após o avanço da janela — o que tornaria indistinguíveis retransmissões de quadros novos.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">6. Explique a diferença essencial entre <strong>Go-Back-N</strong> e <strong>Selective Repeat</strong> quanto ao uso de banda e de buffers no receptor.</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">No <strong>Go-Back-N</strong> o receptor tem janela de recepção 1: ao perder um quadro, descarta todos os subsequentes (mesmo intactos) e o emissor retransmite, em ordem, todos os quadros não confirmados a partir do perdido. Custo: <em>desperdício de banda</em> quando a taxa de erro é alta, mas <em>quase nenhum buffer</em> no receptor. No <strong>Selective Repeat</strong> o receptor tem janela > 1: armazena os quadros corretos que chegam após o erro e o emissor retransmite <em>somente</em> o quadro perdido (frequentemente acionado por NAK). Custo: <em>economia de banda</em>, mas exige <em>buffers</em> (um por posição da janela) e a janela limitada a metade do espaço de sequência. É o trade-off banda × memória.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">7. Calcule o CRC do quadro <code>10011101</code> com o polinômio gerador <em>x³ + x + 1</em> (<code>1011</code>) e indique o quadro transmitido. (Confira no widget acima.)</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">O grau de G(x) é r = 3, então anexamos 3 zeros: <code>10011101000</code>. Dividindo por <code>1011</code> em módulo 2 (XOR), o resto é <code>011</code>. O quadro transmitido é <code>10011101</code> + <code>011</code> = <strong><code>10011101011</code></strong>, que é divisível por G(x). No receptor, dividir o quadro recebido por G(x) deve dar resto zero; qualquer resto não nulo indica erro.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">8. Por que uma confirmação <strong>cumulativa</strong> (como no Go-Back-N) é vantajosa quando alguns quadros de ACK se perdem?</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">Um ACK cumulativo para o quadro <em>n</em> confirma implicitamente todos os anteriores (<em>n</em>−1, <em>n</em>−2, …). Assim, se ACKs intermediários se perdem no caminho, um ACK posterior que chegue intacto recupera a informação perdida — o emissor descobre que vários quadros foram recebidos de uma só vez e pode avançar a borda inferior da janela e liberar buffers, sem precisar de retransmissão.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">9. Cite duas diferenças entre o enquadramento do <strong>PPP</strong> e o do <strong>HDLC</strong> / Ethernet.</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">(1) <strong>Orientação:</strong> o PPP é orientado a <em>bytes</em> e usa <em>byte stuffing</em> (quadros sempre com número inteiro de bytes), enquanto o HDLC é orientado a <em>bits</em> e usa <em>bit stuffing</em> (quadros de tamanho arbitrário em bits). (2) <strong>Confiabilidade:</strong> o HDLC fornece transmissão confiável com janela deslizante, ACKs e timeouts; o PPP, na Internet, é quase sempre usado em modo não numerado, oferecendo serviço sem conexão e sem confirmação — a confiabilidade fica para camadas superiores. (Em relação à Ethernet: o PPP delimita por bytes de flag 0x7E; a Ethernet usa preâmbulo + campo de comprimento; ambos usam o mesmo CRC-32.)</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">10. No <em>bit stuffing</em> do HDLC, após quantos bits 1 consecutivos o emissor insere automaticamente um bit 0?</p>
+        <ul class="options">
+          <li><button>Três</button></li>
+          <li><button>Quatro</button></li>
+          <li><button data-correct>Cinco</button></li>
+          <li><button>Seis</button></li>
+        </ul>
+        <div class="explanation">O flag do HDLC é <code>01111110</code> (seis 1s). Para garantir que esse padrão nunca apareça nos dados, o emissor insere um 0 após cinco 1s consecutivos; o receptor remove esse 0 ao ver cinco 1s seguidos de um 0. Isso também mantém densidade mínima de transições para sincronização.</div>
+      </div>
+
+    </section>
+
+    <section class="bibliography">
+      <h2>Bibliografia</h2>
+      <ul>
+        <li>TANENBAUM, A. S.; WETHERALL, D. J. <em>Computer Networks</em>. 5ª ed. Boston: Pearson, 2011. Capítulo 3 — The Data Link Layer (pp. 193–256).</li>
+        <li>KUROSE, J. F.; ROSS, K. W. <em>Computer Networking: A Top-Down Approach</em>. 7ª ed. Pearson, 2017. Capítulo 6 — The Link Layer and LANs (cobre detecção de erro, CRC e protocolos ARQ/janela deslizante).</li>
+        <li>SIMPSON, W. (Ed.). <em>RFC 1661 — The Point-to-Point Protocol (PPP)</em>. IETF, 1994. Disponível em: <a href="https://www.rfc-editor.org/rfc/rfc1661">https://www.rfc-editor.org/rfc/rfc1661</a>.</li>
+        <li>SIMPSON, W. (Ed.). <em>RFC 1662 — PPP in HDLC-like Framing</em>. IETF, 1994. Disponível em: <a href="https://www.rfc-editor.org/rfc/rfc1662">https://www.rfc-editor.org/rfc/rfc1662</a>.</li>
+        <li>GROSS, G. et al. <em>RFC 2364 — PPP Over AAL5 (PPPoA)</em>. IETF, 1998. Disponível em: <a href="https://www.rfc-editor.org/rfc/rfc2364">https://www.rfc-editor.org/rfc/rfc2364</a>.</li>
+        <li>HAMMING, R. W. "Error Detecting and Error Correcting Codes". <em>Bell System Technical Journal</em>, v. 29, n. 2, 1950. Disponível em: <a href="https://ieeexplore.ieee.org/document/6772729">https://ieeexplore.ieee.org/document/6772729</a>.</li>
+        <li>Wikipedia. <em>Cyclic redundancy check</em>. Disponível em: <a href="https://en.wikipedia.org/wiki/Cyclic_redundancy_check">https://en.wikipedia.org/wiki/Cyclic_redundancy_check</a>.</li>
+      </ul>
+    </section>
+    <nav class="chapter-nav">
+      <a href="cap2.html">← Capítulo anterior</a>
+      <a href="cap4.html">Próximo capítulo →</a>
+    </nav>
+  </main>
+  <script src="../assets/widgets.js"></script>
+  <script>
+  // ---------- Widget: Hamming(7,4) ----------
+  (function () {
+    var input = document.getElementById('ham-data');
+    var build = document.getElementById('ham-build');
+    var bitsBox = document.getElementById('ham-bits');
+    var result = document.getElementById('ham-result');
+    if (!input) return;
+    // Hamming(7,4): positions 1..7. p1=1,p2=2,p4=4 parity; d at 3,5,6,7.
+    // Parity coverage (even parity):
+    //   p1 covers 1,3,5,7 ; p2 covers 2,3,6,7 ; p4 covers 4,5,6,7
+    var code = []; // index 1..7
+    function computeParity(c) {
+      c[1] = c[3] ^ c[5] ^ c[7];
+      c[2] = c[3] ^ c[6] ^ c[7];
+      c[4] = c[5] ^ c[6] ^ c[7];
+    }
+    function render() {
+      bitsBox.innerHTML = '';
+      for (var pos = 1; pos <= 7; pos++) {
+        var div = document.createElement('div');
+        var isParity = (pos === 1 || pos === 2 || pos === 4);
+        div.className = 'bit ' + (isParity ? 'parity' : 'data');
+        if (code['flip' + pos]) div.className += ' flipped';
+        div.innerHTML = '<span>' + code[pos] + '</span><span class="pos">' + pos +
+          (isParity ? ' p' : ' d') + '</span>';
+        (function (p) {
+          div.addEventListener('click', function () {
+            code[p] = code[p] ^ 1;
+            code['flip' + p] = !code['flip' + p];
+            render();
+            check();
+          });
+        })(pos);
+        bitsBox.appendChild(div);
+      }
+    }
+    function check() {
+      // syndrome from received codeword (even parity expectation)
+      var s1 = code[1] ^ code[3] ^ code[5] ^ code[7];
+      var s2 = code[2] ^ code[3] ^ code[6] ^ code[7];
+      var s4 = code[4] ^ code[5] ^ code[6] ^ code[7];
+      var syndrome = s4 * 4 + s2 * 2 + s1; // s4 s2 s1 binary
+      var sBits = '' + s4 + s2 + s1;
+      if (syndrome === 0) {
+        result.innerHTML = 'Síndrome (s4 s2 s1) = <span class="syndrome">' + sBits +
+          '</span> = 0 → <strong>nenhum erro detectado</strong>. Codeword consistente.';
+      } else {
+        result.innerHTML = 'Síndrome (s4 s2 s1) = <span class="syndrome">' + sBits +
+          '</span> = <strong>' + syndrome + '</strong> → erro detectado na <strong>posição ' +
+          syndrome + '</strong>. Para corrigir, basta inverter esse bit.';
+      }
+    }
+    function encode() {
+      var v = (input.value || '').replace(/[^01]/g, '').slice(0, 4);
+      while (v.length < 4) v += '0';
+      input.value = v;
+      var d = v.split('').map(Number); // d[0..3] -> positions 3,5,6,7
+      code = [];
+      code[3] = d[0]; code[5] = d[1]; code[6] = d[2]; code[7] = d[3];
+      for (var p = 1; p <= 7; p++) code['flip' + p] = false;
+      computeParity(code);
+      render();
+      check();
+    }
+    build.addEventListener('click', encode);
+    encode();
+  })();
+
+  // ---------- Widget: CRC passo a passo ----------
+  (function () {
+    var dataI = document.getElementById('crc-data');
+    var genI = document.getElementById('crc-gen');
+    var go = document.getElementById('crc-go');
+    var out = document.getElementById('crc-out');
+    if (!dataI) return;
+    function clean(s) { return (s || '').replace(/[^01]/g, ''); }
+    function run() {
+      var data = clean(dataI.value);
+      var gen = clean(genI.value);
+      out.innerHTML = '';
+      if (!data || !gen || gen.length < 2 || gen[0] !== '1') {
+        out.innerHTML = '<p class="err">Informe dados válidos e um gerador que comece com 1 e tenha ao menos 2 bits.</p>';
+        return;
+      }
+      var r = gen.length - 1; // degree
+      var dividend = (data + '0'.repeat(r)).split('').map(Number);
+      var g = gen.split('').map(Number);
+      var work = dividend.slice();
+      var steps = [];
+      // long division
+      for (var i = 0; i + gen.length <= work.length; i++) {
+        if (work[i] === 1) {
+          var before = work.slice(i, i + gen.length).join('');
+          for (var j = 0; j < gen.length; j++) work[i + j] ^= g[j];
+          var after = work.slice(i, i + gen.length).join('');
+          steps.push({ pos: i, divisor: gen, before: before, after: after });
+        }
+      }
+      var rem = work.slice(work.length - r).join('');
+      var frame = data + rem;
+      // render
+      var html = '<div class="crc-steps">';
+      html += '<div class="row"><span class="op">Dividendo (M·x^' + r + '): </span>' + dividend.join('') + '</div>';
+      html += '<div class="row"><span class="op">Gerador G(x):       </span>' + gen + '</div><br>';
+      steps.forEach(function (st, idx) {
+        var pad = ' '.repeat(st.pos);
+        html += '<div class="row">passo ' + (idx + 1) + ' (pos ' + st.pos + '): ' + pad +
+          st.before + ' XOR ' + st.divisor + ' = <span class="rem">' + pad + st.after + '</span></div>';
+      });
+      if (steps.length === 0) html += '<div class="row"><span class="op">(nenhum XOR: bit líder já era 0)</span></div>';
+      html += '<br><div class="row"><span class="op">Resto (CRC, ' + r + ' bits): </span><span class="rem">' + rem + '</span></div>';
+      html += '</div>';
+      html += '<div class="crc-frame">Quadro transmitido T(x) = <span class="data">' + data +
+        '</span><span class="chk">' + rem + '</span> (dados + CRC) — divisível por G(x).</div>';
+      out.innerHTML = html;
+    }
+    go.addEventListener('click', run);
+    run();
+  })();
+
+  // ---------- Widget: janela deslizante (GBN vs SR) ----------
+  (function () {
+    var tabs = document.getElementById('sw-tabs');
+    var lostSel = document.getElementById('sw-lost');
+    var runBtn = document.getElementById('sw-run');
+    var tl = document.getElementById('sw-timeline');
+    var explain = document.getElementById('sw-explain');
+    if (!tabs) return;
+    var N = 8;
+    var mode = 'gbn';
+    function frameEl(label, cls) {
+      var d = document.createElement('div');
+      d.className = 'frame ' + cls;
+      d.textContent = label;
+      return d;
+    }
+    function lane(label) {
+      var l = document.createElement('div');
+      l.className = 'lane';
+      var lab = document.createElement('div');
+      lab.className = 'lane-label';
+      lab.textContent = label;
+      l.appendChild(lab);
+      return l;
+    }
+    function render() {
+      var k = parseInt(lostSel.value, 10);
+      tl.innerHTML = '';
+      // Lane 1: first transmission
+      var send1 = lane('Emissor (1ª vez)');
+      for (var i = 0; i < N; i++) send1.appendChild(frameEl(i, i === k ? 'lost' : ''));
+      tl.appendChild(send1);
+      // Lane 2: receiver reaction
+      var recv = lane('Receptor');
+      if (mode === 'gbn') {
+        for (var i = 0; i < N; i++) {
+          if (i < k) recv.appendChild(frameEl(i, 'ok'));
+          else if (i === k) recv.appendChild(frameEl('×', 'lost'));
+          else recv.appendChild(frameEl(i, 'discard')); // discarded after error
+        }
+      } else { // sr
+        for (var i = 0; i < N; i++) {
+          if (i === k) recv.appendChild(frameEl('×', 'lost'));
+          else recv.appendChild(frameEl(i, 'ok')); // buffered/accepted
+        }
+      }
+      tl.appendChild(recv);
+      // Lane 3: retransmission
+      var retx = lane('Retransmite');
+      if (mode === 'gbn') {
+        for (var i = 0; i < N; i++) {
+          if (i >= k) retx.appendChild(frameEl(i, 'retx'));
+          else { var sp = document.createElement('div'); sp.style.minWidth = '2.2rem'; retx.appendChild(sp); }
+        }
+      } else {
+        for (var i = 0; i < N; i++) {
+          if (i === k) retx.appendChild(frameEl(i, 'retx'));
+          else { var sp2 = document.createElement('div'); sp2.style.minWidth = '2.2rem'; retx.appendChild(sp2); }
+        }
+      }
+      tl.appendChild(retx);
+      // Explanation
+      var nGbn = N - k;
+      if (mode === 'gbn') {
+        explain.innerHTML = '<strong>Go-Back-N:</strong> o quadro ' + k +
+          ' se perde. O receptor (janela de recepção = 1) <strong>descarta</strong> todos os quadros ' +
+          (k + 1) + '..' + (N - 1) + ' que chegam depois, mesmo intactos. No timeout, o emissor ' +
+          '<strong>volta ao quadro ' + k + '</strong> e retransmite ' + nGbn + ' quadros (' + k + '..' + (N - 1) +
+          '). Simples no receptor (sem buffers extras), mas desperdiça banda.';
+      } else {
+        explain.innerHTML = '<strong>Selective Repeat:</strong> o quadro ' + k +
+          ' se perde. O receptor <strong>aceita e armazena (buffer)</strong> os quadros corretos seguintes ' +
+          'e (tipicamente) envia um NAK para ' + k + '. No timeout/NAK, o emissor retransmite <strong>apenas o quadro ' + k +
+          '</strong>. Quando ele chega, o receptor entrega tudo em ordem à camada de rede. Economiza banda, ' +
+          'mas exige buffers (e a janela ≤ metade do espaço de sequência).';
+      }
+    }
+    tabs.querySelectorAll('[data-mode]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        mode = b.dataset.mode;
+        tabs.querySelectorAll('[data-mode]').forEach(function (x) { x.classList.toggle('active', x === b); });
+        render();
+      });
+    });
+    runBtn.addEventListener('click', render);
+    lostSel.addEventListener('change', render);
+    render();
+  })();
+  </script>
+</body>
+</html>
