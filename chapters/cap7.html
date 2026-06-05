@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Capítulo 7 — A Camada de Aplicação | Redes de Computadores</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <style>
+    /* Estilos específicos dos widgets do Capítulo 7 */
+    .tab-buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+    .tab-buttons button { margin-top: 0; opacity: .55; }
+    .tab-buttons button.active { opacity: 1; outline: 2px solid var(--accent-2); }
+
+    /* DNS widget */
+    .dns-trace { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: .82rem; }
+    .dns-node { display: flex; align-items: center; gap: .75rem; padding: .55rem .75rem; border-radius: 6px; margin: .3rem 0; background: var(--surface-2); border: 1px solid var(--border); opacity: .35; transition: opacity .3s, border-color .3s; }
+    .dns-node.active { opacity: 1; border-color: var(--accent); }
+    .dns-node.cached { border-color: var(--accent-2); opacity: 1; }
+    .dns-node .icon { font-size: 1.1rem; min-width: 1.4rem; text-align: center; }
+    .dns-node .label { font-weight: bold; color: var(--accent-2); min-width: 7rem; }
+    .dns-node .msg { color: var(--text); flex: 1; }
+    .dns-node .result { color: var(--accent); font-weight: bold; margin-left: auto; }
+    .dns-controls { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin-top: .75rem; }
+    .dns-status { font-size: .9rem; color: var(--muted); margin-top: .5rem; min-height: 1.4rem; font-style: italic; }
+    .dns-toggle { display: flex; gap: .5rem; align-items: center; font-size: .85rem; color: var(--muted); }
+    .dns-toggle label { cursor: pointer; }
+    .dns-cache-note { display: none; padding: .4rem .75rem; background: #1d3320; border: 1px solid var(--correct); border-radius: 4px; font-size: .82rem; color: #7fcc7f; margin-top: .5rem; }
+    .dns-cache-note.visible { display: block; }
+
+    /* HTTP anatomy widget */
+    .http-panel { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: .8rem; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: .75rem 1rem; }
+    .http-line { display: flex; gap: .5rem; padding: .22rem .3rem; border-radius: 3px; cursor: pointer; transition: background .15s; border-bottom: 1px solid transparent; }
+    .http-line:hover { background: rgba(79, 179, 169, .08); }
+    .http-line.selected { background: rgba(79, 179, 169, .15); border-bottom-color: var(--accent); }
+    .http-line .hl-method { color: #e06c75; font-weight: bold; }
+    .http-line .hl-path { color: #98c379; }
+    .http-line .hl-proto { color: var(--accent); }
+    .http-line .hl-key { color: var(--accent-2); }
+    .http-line .hl-val { color: var(--muted); }
+    .http-line .hl-status { color: #e5c07b; font-weight: bold; }
+    .http-line .hl-body { color: #c678dd; font-style: italic; }
+    .http-explain { min-height: 3.5rem; padding: .6rem .9rem; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: .88rem; color: var(--text); margin-top: .6rem; font-family: Georgia, serif; }
+    .http-explain em { color: var(--accent-2); font-style: normal; font-weight: bold; }
+
+    /* CDN diagram */
+    .cdn-diagram { position: relative; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .cdn-map { width: 100%; height: 320px; display: block; }
+    .cdn-toggle-bar { display: flex; gap: .5rem; padding: .75rem 1rem; border-top: 1px solid var(--border); }
+    .cdn-latency-table { width: 100%; border-collapse: collapse; font-size: .82rem; margin-top: .5rem; }
+    .cdn-latency-table th { background: var(--surface-2); color: var(--muted); }
+    .cdn-latency-table td.good { color: var(--correct); font-weight: bold; }
+    .cdn-latency-table td.bad { color: var(--wrong); }
+  </style>
+</head>
+<body>
+  <header class="chapter-header">
+    <p><a href="../index.html">← Índice</a></p>
+    <h1>Capítulo 7 — A Camada de Aplicação</h1>
+    <p>A camada de aplicação é onde vivem os programas que as pessoas realmente usam: navegadores, clientes de e-mail, plataformas de vídeo, serviços de nomes. Este capítulo estuda os grandes protocolos da Internet nessa camada — DNS, SMTP/IMAP, HTTP e seus derivados — e os mecanismos de distribuição de conteúdo que tornam a Web escalável: proxies, CDNs e redes P2P. Compreender essa camada é compreender a Internet como experiência: como um nome se transforma em endereço, como uma página é buscada e montada pelo navegador, como um vídeo chega sem pausa e como o BitTorrent distribui um arquivo para milhões de pessoas sem um servidor central.</p>
+  </header>
+  <main>
+    <section class="content-section">
+      <h2>7.1 DNS — O Sistema de Nomes de Domínio</h2>
+      <p>Embora programas possam, em teoria, referenciar recursos pela rede usando endereços IP numéricos, esses endereços são difíceis de memorizar e mudam quando servidores são movidos. Para desacoplar nomes legíveis de endereços de rede, o <strong>DNS (Domain Name System)</strong> foi inventado em 1983. Em essência, o DNS é um sistema de nomes hierárquico e baseado em domínios, implementado como um banco de dados distribuído. Sua função primária é mapear nomes de host em endereços IP, mas ele é usado para outras finalidades também. O DNS é definido nas RFCs 1034, 1035, 2181 e complementado por muitas outras. Antes do DNS, havia apenas um arquivo centralizado, <em>hosts.txt</em>, que listava todos os computadores da ARPANET — solução que claramente não escalaria para a Internet com milhões de máquinas.</p>
+
+      <h3>7.1.1 O Espaço de Nomes do DNS</h3>
+      <p>A Internet é dividida em mais de 250 <strong>domínios de nível superior (TLDs)</strong>, cada um cobrindo muitos hosts. O espaço de nomes é uma árvore: as folhas representam domínios que não têm subdomínios (mas têm máquinas). A raiz é gerenciada pela <strong>ICANN</strong> (Internet Corporation for Assigned Names and Numbers), criada em 1998. Os TLDs são de dois tipos: <em>genéricos</em> (com, edu, gov, net, org e outros criados desde 2001 como biz, info, museum, xxx, etc.) e <em>nacionais</em> (br, jp, uk, nl…), um por país segundo a ISO 3166.</p>
+      <p>Cada domínio é nomeado pelo caminho da folha até a raiz, com componentes separados por pontos: <em>eng.cisco.com.</em> (o ponto final indica o nome absoluto). Nomes são <strong>case-insensitive</strong>; componentes podem ter até 63 caracteres e o nome completo até 255. Para obter um domínio de segundo nível como <em>empresa.com</em>, basta registrá-lo junto a um <strong>registrar</strong> credenciado pela ICANN. A prática de registrar nomes óbvios para revendê-los é chamada de <strong>cybersquatting</strong>. Cada domínio controla os subdomínios que cria — para criar <em>vlsi.cs.washington.edu</em>, é necessária autorização de quem administra <em>cs.washington.edu</em>.</p>
+
+      <h3>7.1.2 Registros de Recursos do DNS</h3>
+      <p>Todo domínio pode ter um conjunto de <strong>registros de recursos (resource records)</strong> associados — eles são o banco de dados do DNS. Para um host simples, o registro mais comum é seu endereço IP. O formato de um registro de recurso é uma quíntupla:</p>
+      <pre><code>Domain_name  Time_to_live  Class  Type  Value</code></pre>
+      <p>O <em>Domain_name</em> é a chave de busca. O <em>Time_to_live</em> indica por quanto tempo o registro pode ser cacheado — registros estáveis recebem valores grandes (86400 s = 1 dia); registros voláteis, valores pequenos (60 s). O <em>Class</em> é sempre <strong>IN</strong> para informações de Internet. O <em>Type</em> define o tipo do registro. Os principais tipos são:</p>
+      <table>
+        <thead><tr><th>Tipo</th><th>Significado</th><th>Valor</th></tr></thead>
+        <tbody>
+          <tr><td>SOA</td><td>Início da autoridade (Start of Authority)</td><td>Parâmetros da zona</td></tr>
+          <tr><td>A</td><td>Endereço IPv4 de um host</td><td>Inteiro de 32 bits</td></tr>
+          <tr><td>AAAA</td><td>Endereço IPv6 de um host</td><td>Inteiro de 128 bits</td></tr>
+          <tr><td>MX</td><td>Mail exchange (servidor de e-mail)</td><td>Prioridade + nome do servidor</td></tr>
+          <tr><td>NS</td><td>Servidor de nomes da zona</td><td>Nome do servidor</td></tr>
+          <tr><td>CNAME</td><td>Nome canônico (alias)</td><td>Nome de domínio</td></tr>
+          <tr><td>PTR</td><td>Ponteiro (lookup reverso)</td><td>Alias para um endereço IP</td></tr>
+          <tr><td>SPF</td><td>Sender Policy Framework</td><td>Política de envio de e-mail</td></tr>
+          <tr><td>TXT</td><td>Texto livre</td><td>String ASCII descritiva</td></tr>
+        </tbody>
+      </table>
+      <p>O registro <strong>A</strong> é o mais importante: mapeia nome → endereço. O <strong>MX</strong> aponta para o servidor que aceita e-mail para aquele domínio — nem todo host aceita e-mail diretamente. <strong>CNAME</strong> cria aliases: <em>www.cs.vu.nl</em> pode ser um CNAME apontando para <em>star.cs.vu.nl</em>. O <strong>NS</strong> indica quais servidores têm autoridade sobre uma zona. <strong>PTR</strong> é usado para <em>lookups reversos</em>: dado um IP, encontrar o nome. O <strong>SOA</strong> contém metadados administrativos da zona, incluindo e-mail do administrador e contadores de versão.</p>
+
+      <h3>7.1.3 Servidores de Nomes e Resolução</h3>
+      <p>Em teoria, um único servidor poderia conter todo o banco de dados DNS — na prática, estaria sobrecarregado e seria um ponto único de falha. A solução é dividir o espaço de nomes em <strong>zonas</strong> não sobrepostas, cada zona gerenciada por seus próprios servidores. Cada zona tem um <strong>servidor de nomes primário</strong> (lê a base de dados de um disco local) e um ou mais <strong>servidores secundários</strong> (obtêm informação do primário por transferência de zona). Para confiabilidade, alguns servidores podem estar fora da zona.</p>
+      <p>O processo de encontrar o endereço a partir de um nome chama-se <strong>resolução de nomes</strong>. Há dois mecanismos:</p>
+      <ul>
+        <li><strong>Consulta recursiva:</strong> o resolver passa a consulta ao servidor de nomes local; este assume a responsabilidade de resolver completamente o nome e retornar apenas a resposta final. O cliente não recebe respostas parciais.</li>
+        <li><strong>Consulta iterativa:</strong> cada servidor retorna ao cliente o endereço do próximo servidor a consultar; o cliente (ou seu resolver local) é responsável por continuar o processo. Os servidores raiz geralmente funcionam de forma iterativa, pois são sobrecarregados demais para resolver recursivamente.</li>
+      </ul>
+      <p>Há 13 <strong>servidores raiz</strong> (<em>a.root-servers.net</em> a <em>m.root-servers.net</em>), altamente replicados em múltiplas localizações geográficas e alcançados via roteamento <em>anycast</em>. O processo em 10 passos da Fig. 7-6: (1) o host envia consulta ao servidor local; (2) o servidor local não sabe e pergunta ao servidor raiz; (3) o servidor raiz retorna o servidor do TLD <em>edu</em>; (4–5) o servidor edu retorna o servidor de <em>washington.edu</em>; (6–7) o servidor da UW retorna o servidor do departamento de ciências da computação; (8–9) o servidor UWCS responde com o endereço autoritativo; (10) o servidor local repassa a resposta ao host solicitante.</p>
+      <p><strong>Cache:</strong> todas as respostas (incluindo as parciais) são cacheadas. Uma segunda consulta ao mesmo domínio — ou até para um subdomínio diferente da mesma zona — pode ser respondida diretamente do cache, saltando vários passos. O TTL controla por quanto tempo o cache é válido; registros cacheados não são autoritativos. O cache torna o DNS em regime de uso normal extremamente eficiente. <strong>DNSSEC</strong> (descrito no Cap. 8) adiciona segurança criptográfica ao DNS para evitar envenenamento de cache.</p>
+
+      <!-- Widget: Resolução DNS passo a passo -->
+      <div class="widget" id="dnsWidget">
+        <h4>Resolução DNS Passo a Passo</h4>
+        <div style="display:flex; gap:.75rem; flex-wrap:wrap; align-items:center; margin-bottom:.75rem;">
+          <span style="font-size:.88rem; color:var(--muted);">Domínio:</span>
+          <code style="color:var(--accent-2);">www.exemplo.com.br</code>
+          <div class="dns-toggle">
+            <label><input type="checkbox" id="dnsIterative"> Modo iterativo</label>
+            <label style="margin-left:.75rem;"><input type="checkbox" id="dnsCacheRun"> Simular 2ª consulta (cache)</label>
+          </div>
+        </div>
+        <div id="dnsTrace" class="dns-trace">
+          <div class="dns-node" id="dn0"><span class="icon">💻</span><span class="label">Seu host</span><span class="msg">Iniciando consulta por <em>www.exemplo.com.br</em></span></div>
+          <div class="dns-node" id="dn1"><span class="icon">🏠</span><span class="label">Resolver local</span><span class="msg">Consultando servidor de nomes local…</span></div>
+          <div class="dns-node" id="dn2"><span class="icon">🌍</span><span class="label">Servidor raiz</span><span class="msg">Consultando <em>a.root-servers.net</em> → retorna NS de <strong>.br</strong></span></div>
+          <div class="dns-node" id="dn3"><span class="icon">🗺️</span><span class="label">TLD .br</span><span class="msg">Consultando servidor .br → retorna NS de <strong>com.br</strong></span></div>
+          <div class="dns-node" id="dn4"><span class="icon">🏢</span><span class="label">NS com.br</span><span class="msg">Consultando servidor com.br → retorna NS autoritativo de <strong>exemplo.com.br</strong></span></div>
+          <div class="dns-node" id="dn5"><span class="icon">✅</span><span class="label">NS autoritativo</span><span class="msg">Respondendo com registro A:</span><span class="result" id="dnsResult">203.0.113.42</span></div>
+          <div class="dns-node" id="dn6"><span class="icon">💻</span><span class="label">Seu host</span><span class="msg">Resposta recebida → conectando a 203.0.113.42</span></div>
+        </div>
+        <div class="dns-cache-note" id="dnsCacheNote">⚡ Cache hit! O resolver local já tem a resposta (TTL ainda válido). Nenhuma consulta externa necessária.</div>
+        <div class="dns-controls">
+          <button id="dnsNext">Próximo passo →</button>
+          <button id="dnsReset" style="background:var(--surface-2); color:var(--text); border:1px solid var(--border);">Reiniciar</button>
+        </div>
+        <div class="dns-status" id="dnsStatus">Clique em "Próximo passo" para iniciar a resolução.</div>
+        <div id="dnsIterativeNote" style="display:none; margin-top:.75rem; font-size:.83rem; color:var(--muted); border-left:3px solid var(--accent-2); padding-left:.7rem;">
+          <strong>Modo iterativo:</strong> cada servidor retorna apenas uma referência ao próximo — o resolver local é responsável por continuar a cadeia de consultas. Servidores raiz usam este modo por serem sobrecarregados.
+        </div>
+      </div>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §7.1 (pp. 611–623)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>7.2 Correio Eletrônico</h2>
+      <p>O e-mail existe há mais de três décadas. Antes de 1990, era usado principalmente na academia; na década de 1990 explodiu para o público geral. Hoje o número de e-mails enviados por dia supera em muito o de cartas físicas — embora cerca de 9 em 10 mensagens sejam spam. O e-mail desenvolveu suas próprias convenções e jargões (BTW, ROTFL, emoticons), e seus protocolos evoluíram consideravelmente desde os primeiros dias de simples transferência de arquivos.</p>
+
+      <h3>7.2.1 Arquitetura e Serviços</h3>
+      <p>A arquitetura do e-mail tem dois subsistemas principais (Fig. 7-7):</p>
+      <ul>
+        <li><strong>Agentes de usuário (UA — User Agents):</strong> programas como Gmail, Outlook, Thunderbird e Apple Mail. Permitem compor, ler, responder e organizar mensagens. O ato de enviar novas mensagens ao sistema de entrega é chamado de <strong>mail submission</strong>.</li>
+        <li><strong>Agentes de transferência de mensagens (MTA — Message Transfer Agents)</strong>, também chamados <em>mail servers</em>: processos de sistema que rodam em segundo plano, sempre disponíveis, responsáveis por mover o e-mail do remetente ao destinatário via <strong>SMTP (Simple Mail Transfer Protocol)</strong> — passo 2 da arquitetura. A entrega final ao UA do destinatário é o passo 3, feito por IMAP ou POP3.</li>
+      </ul>
+      <p>O conceito-chave é a distinção entre <strong>envelope</strong> e <strong>conteúdo</strong>. O envelope encapsula a mensagem e contém endereço de destino, prioridade, nível de segurança — tudo que os MTAs precisam para rotear o e-mail, análogo ao envelope postal. O conteúdo dentro do envelope é dividido em <strong>cabeçalho</strong> (informações de controle para os UAs: De, Para, Assunto, Data) e <strong>corpo</strong> (o texto, para o destinatário humano).</p>
+
+      <h3>7.2.2 O Agente de Usuário</h3>
+      <p>Um UA (às vezes chamado <em>email reader</em>) provê interface gráfica ou textual para interagir com o sistema de e-mail: compor, receber, responder, encaminhar, organizar em pastas e buscar mensagens. Ao iniciar, apresenta uma lista resumida das mensagens na caixa de entrada (ordenadas por recebimento, com indicadores de lidas/não lidas, anexos, prioridade). O usuário pode marcar mensagens como importantes, criar regras de filtragem automática para mover mensagens para pastas e configurar respostas automáticas (<em>vacation agents</em>). O endereço segue o formato <em>usuário@dns-endereço</em>. O UA também suporta <strong>listas de discussão</strong>, nas quais uma única mensagem é expandida e enviada a todos os membros da lista pelo MTA.</p>
+
+      <h3>7.2.3 Formatos de Mensagem e MIME</h3>
+      <p>O formato base é o <strong>RFC 5322</strong> (revisão do histórico RFC 822). Uma mensagem consiste em cabeçalhos de uma linha, uma linha em branco e o corpo. Os principais cabeçalhos de transporte são: <code>To:</code> (destinatário primário), <code>Cc:</code> (cópia), <code>Bcc:</code> (cópia oculta — removida das cópias enviadas), <code>From:</code> (quem escreveu), <code>Sender:</code> (quem efetivamente enviou), <code>Received:</code> (adicionado por cada MTA no caminho), <code>Return-Path:</code>. Cabeçalhos adicionais incluem <code>Date:</code>, <code>Subject:</code>, <code>Message-Id:</code>, <code>In-Reply-To:</code>, <code>References:</code>. O RFC 5322 permite cabeçalhos customizados prefixados com <code>X-</code>.</p>
+      <p>O RFC 822 foi concebido para texto ASCII simples em inglês — inadequado para conteúdo binário, imagens, áudio ou idiomas com caracteres não-ASCII. A solução foi o <strong>MIME (Multipurpose Internet Mail Extensions)</strong>, definido nas RFCs 2045–2047, 4288, 4289 e 2049. O MIME mantém a estrutura RFC 822 e adiciona cinco novos cabeçalhos:</p>
+      <ul>
+        <li><code>MIME-Version:</code> — identifica a versão MIME (atualmente 1.0).</li>
+        <li><code>Content-Description:</code> — string legível descrevendo o conteúdo.</li>
+        <li><code>Content-Id:</code> — identificador único do conteúdo.</li>
+        <li><code>Content-Transfer-Encoding:</code> — como o corpo foi codificado para transmissão. Esquemas: <em>7bit</em> (ASCII padrão), <em>8bit</em>, <em>binary</em> (dados arbitrários), <strong>base64</strong> (grupos de 24 bits → quatro caracteres ASCII de 6 bits; expande tamanho em ~33%), <strong>quoted-printable</strong> (texto quase-ASCII: apenas os caracteres acima de 127 são codificados como <code>=XX</code> em hex).</li>
+        <li><code>Content-Type:</code> — tipo e subtipo do conteúdo. Os tipos principais: <em>text</em> (plain, html, xml), <em>image</em> (gif, jpeg, tiff), <em>audio</em> (basic, mpeg, mp4), <em>video</em> (mpeg, mp4), <em>application</em> (octet-stream, pdf, javascript, zip), <em>message</em> (http, rfc822), <em>multipart</em> (mixed, alternative, parallel, digest). O tipo <em>multipart/alternative</em> permite enviar a mesma mensagem em múltiplos formatos (HTML e texto puro) — o UA escolhe o melhor; <em>multipart/mixed</em> é usado para anexos.</li>
+      </ul>
+      <p>O <code>Content-Type</code> teve impacto muito além do e-mail: a Web inteira o usa para que o navegador saiba como apresentar cada recurso baixado.</p>
+
+      <h3>7.2.4 Transferência de Mensagens — SMTP</h3>
+      <p>O SMTP (RFC 821, revisado para RFC 5321) é um protocolo ASCII simples orientado a conexão TCP na porta 25. Há dois usos distintos: <strong>mail submission</strong> (passo 1: UA→MTA local, frequentemente na porta 587, com autenticação AUTH para evitar <em>open mail relay</em>) e <strong>message transfer</strong> (passo 2: MTA→MTA, porta 25). Um diálogo típico:</p>
+      <pre><code>S: 220 ee.uwa.edu.au SMTP service ready
+C: HELO abcd.com
+S: 250 cs.washington.edu says hello to ee.uwa.edu.au
+C: MAIL FROM: &lt;alice@cs.washington.edu&gt;
+S: 250 sender ok
+C: RCPT TO: &lt;bob@ee.uwa.edu.au&gt;
+S: 250 recipient ok
+C: DATA
+S: 354 Send mail; end with "." on a line by itself
+C: [cabeçalhos e corpo MIME]
+C: .
+S: 250 message accepted
+C: QUIT
+S: 221 ee.uwa.edu.au closing connection</code></pre>
+      <p>Para enviar a múltiplos destinatários, usa-se um comando <code>RCPT TO</code> por destinatário, cada um confirmado ou rejeitado individualmente. O SMTP básico não tem autenticação — qualquer um pode falsificar o campo <code>MAIL FROM</code>. Para resolver isso e outras limitações (falta de suporte a binários nativos, falta de criptografia), o <strong>ESMTP (Extended SMTP)</strong> foi criado com um mecanismo de extensão: o cliente envia <code>EHLO</code> em vez de <code>HELO</code>; o servidor lista as extensões suportadas (AUTH, BINARYMIME, CHUNKING, SIZE, STARTTLS, UTF8SMTP). O MTA remetente determina o servidor de destino consultando registros <strong>MX</strong> do DNS para o domínio do destinatário.</p>
+
+      <h3>7.2.5 Entrega Final — IMAP vs POP3</h3>
+      <p>Hoje os UAs rodam em laptops, celulares e diferentes máquinas — não no mesmo servidor que o MTA. O SMTP é <em>push-based</em> (conecta e entrega); para a entrega final, o usuário precisa de um protocolo <em>pull-based</em> que acesse a caixa de entrada no servidor remotamente.</p>
+      <p><strong>IMAP (Internet Message Access Protocol)</strong>, versão 4 definida na RFC 3501, porta 143: o servidor mantém todas as mensagens; o cliente sincroniza uma visão da caixa de entrada, pode listar pastas, buscar mensagens por atributos, marcar para deleção, organizar em pastas — tudo no servidor. Ideal para acesso de múltiplos dispositivos. A autenticação segura usa STARTTLS antes do login.</p>
+      <p><strong>POP3 (Post Office Protocol, version 3)</strong>, RFC 1939: mais simples, tipicamente faz <em>download-and-delete</em> das mensagens para o cliente. Fácil de implementar, mas dificulta acesso multi-dispositivo — se o computador quebrasse, todos os e-mails seriam perdidos. Ainda em uso por sua simplicidade.</p>
+      <p><strong>Webmail</strong>: uma alternativa crescente onde o UA é uma página Web (Gmail, Hotmail, Yahoo Mail). O provedor roda MTAs normais (SMTP na porta 25); o acesso do usuário é via HTTP/HTTPS. JavaScript torna a interface responsiva, baixando e enviando mensagens em background. A submissão de novas mensagens ocorre via POST HTTP ao servidor Web, que as injeta no sistema SMTP.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §7.2 (pp. 623–646)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>7.3 A World Wide Web</h2>
+      <p>A Web começou em 1989 no CERN (European Center for Nuclear Research) como ideia do físico Tim Berners-Lee para coordenar colaboração entre grandes equipes. O primeiro protótipo textual ficou pronto em 1990. Em 1993, Marc Andreessen no UIUC lançou o Mosaic, o primeiro navegador gráfico, desencadeando o crescimento explosivo da Web. Em 10 anos, passou de ferramenta acadêmica para a aplicação que bilhões associam com "a Internet". Em 1994, CERN e MIT criaram o <strong>W3C (World Wide Web Consortium)</strong>, que padroniza os protocolos e linguagens da Web.</p>
+
+      <h3>7.3.1 Visão Geral da Arquitetura</h3>
+      <p>Do ponto de vista do usuário, a Web é uma vasta coleção de conteúdo na forma de <strong>páginas Web</strong>. Cada página pode conter links para outras páginas em qualquer lugar do mundo — o conceito de <strong>hipertexto</strong>, proposto por Vannevar Bush em 1945. Páginas são acessadas por um <strong>navegador (browser)</strong>, programa que faz requisições HTTP ao servidor, interpreta o conteúdo e exibe a página.</p>
+      <p><strong>URLs (Uniform Resource Locators)</strong> identificam páginas de forma global. Uma URL tem três partes: <em>protocolo</em> (esquema), <em>nome DNS do host</em>, e <em>caminho</em> do arquivo. Exemplo: <code>http://www.cs.washington.edu/index.html</code>. Quando o usuário clica num link, o navegador: (1) resolve a URL; (2) pede ao DNS o IP; (3) abre conexão TCP na porta 80; (4) envia requisição HTTP; (5) recebe resposta; (6) busca URLs embutidas (imagens, scripts); (7) exibe a página; (8) libera as conexões. URLs foram generalizadas para <strong>URIs (Uniform Resource Identifiers)</strong>; aquelas que especificam apenas o nome (sem localização) são <strong>URNs (Uniform Resource Names)</strong>.</p>
+      <p>Do lado do servidor, um Web server moderno é <strong>multithreaded</strong>: um módulo de front-end aceita conexões e distribui para módulos de processamento. Para cada requisição, o servidor: resolve o nome da página, verifica controle de acesso, checa o cache, busca/executa o programa que gera a página, determina o MIME type, retorna a resposta e registra no log. Um <strong>cache em memória</strong> dos arquivos mais recentes elimina acessos a disco para conteúdo popular.</p>
+
+      <h3>7.3.2 Cookies</h3>
+      <p>O HTTP é um protocolo sem estado — o servidor não guarda memória entre requisições. Isso é inadequado para sessões de login, carrinhos de compras e portais personalizados. Rastrear usuários por IP não funciona (NAT, DHCP). A solução é o mecanismo de <strong>cookies</strong> (RFC 2109), implementado pela primeira vez no Netscape em 1994.</p>
+      <p>Um cookie é uma string pequena (até 4 KB) com cinco campos: <em>Domain</em> (de onde veio), <em>Path</em> (subárvore do servidor que pode usá-lo), <em>Content</em> (nome=valor arbitrário), <em>Expires</em> (hora de expiração; se ausente, é <em>não persistente</em> — desaparece quando o navegador fecha) e <em>Secure</em> (só transmitir via HTTPS). Quando o navegador visita um site, envia todos os cookies do domínio na requisição. O servidor cria, atualiza e usa cookies como quiser: manter login, carrinho, preferências.</p>
+      <p>O uso controverso é o <strong>rastreamento entre sites</strong>: uma agência de publicidade coloca um pixel 1×1 invisível em milhares de sites; cada vez que o navegador busca o pixel, envia o cookie do domínio da agência, revelando que o usuário visitou aquele site. Com o tempo, a agência constrói um perfil detalhado do comportamento do usuário. Cookies assim são chamados de <strong>cookies de terceiros (third-party cookies)</strong>. A maioria dos navegadores permite bloqueá-los. Cookies que rastreiam sem consentimento são considerados <strong>spyware</strong>.</p>
+
+      <h3>7.3.3 Páginas Web Estáticas — HTML e CSS</h3>
+      <p><strong>HTML (HyperText Markup Language)</strong> é a língua franca da Web: linguagem de marcação que descreve estrutura e conteúdo de documentos. Um documento HTML consiste em: elemento <code>&lt;html&gt;</code> com <code>&lt;head&gt;</code> (título, metadados) e <code>&lt;body&gt;</code> (conteúdo). Tags estruturais incluem cabeçalhos (<code>&lt;h1&gt;</code>–<code>&lt;h6&gt;</code>), parágrafos (<code>&lt;p&gt;</code>), listas (<code>&lt;ul&gt;</code>, <code>&lt;ol&gt;</code>, <code>&lt;li&gt;</code>), links (<code>&lt;a href="url"&gt;</code>), imagens (<code>&lt;img src="url" alt="..."&gt;</code>) e formulários (<code>&lt;form&gt;</code>, <code>&lt;input&gt;</code>). HTML evoluiu de 1.0 (1991) até o HTML 5.0, que adiciona vídeo/áudio nativos, canvas, threads em background e armazenamento local.</p>
+      <p><strong>Formulários</strong> permitem entrada do usuário: campos de texto, botões de rádio, checkboxes e botão de submissão. Ao submeter, os dados são enviados via HTTP POST para uma URL especificada no atributo <code>action</code>.</p>
+      <p><strong>CSS (Cascading Style Sheets)</strong> separa apresentação de estrutura. O objetivo original do HTML era descrever apenas estrutura; elementos como <code>&lt;font&gt;</code> foram adicionados para controlar aparência, mas isso misturou os dois. O CSS define regras de estilo que se aplicam a elementos via seletores. "Cascading" significa que múltiplas folhas de estilo se combinam, com prioridades definidas. CSS3 adiciona efeitos avançados como animações, gradientes, sombras e layout flexível.</p>
+
+      <h3>7.3.4 Páginas Dinâmicas e HTTP</h3>
+      <p>Páginas <strong>estáticas</strong> são arquivos fixos; <strong>dinâmicas</strong> são geradas por programas no momento da requisição (resultado de consulta a banco de dados, conteúdo personalizado, etc.). Os mecanismos de geração dinâmica incluem CGI (Common Gateway Interface — executa programas externos), PHP, JSP, ASP.NET e frameworks modernos. Do lado do cliente, <strong>JavaScript</strong> executa no navegador e pode modificar a página, fazer requisições assíncronas ao servidor (<strong>AJAX</strong>) e produzir interfaces ricas sem recarregar a página inteira.</p>
+      <p><strong>HTTP (HyperText Transfer Protocol)</strong> é o protocolo de requisição-resposta sobre TCP da Web. Surgiu em 1991 (HTTP/0.9) e evoluiu:</p>
+      <ul>
+        <li><strong>HTTP/1.0:</strong> cada requisição exige uma nova conexão TCP; simples mas ineficiente. Métodos principais: GET, POST, HEAD.</li>
+        <li><strong>HTTP/1.1:</strong> introduz <em>conexões persistentes</em> (keep-alive), <em>pipelining</em> (múltiplas requisições em fila), negociação de conteúdo, compressão e transferência em chunks. Uma única conexão TCP reutilizável reduz drasticamente a latência para páginas com muitos recursos.</li>
+        <li><strong>HTTP/2 e HTTP/3:</strong> multiplexação de streams sobre uma conexão, compressão de headers (HPACK), server push; HTTP/3 sobre QUIC (UDP) elimina head-of-line blocking.</li>
+      </ul>
+      <p>Uma resposta HTTP tem linha de status (<code>HTTP/1.1 200 OK</code>), headers e corpo. Códigos de status: 1xx informacional, 2xx sucesso (200 OK), 3xx redirecionamento (301 Moved Permanently), 4xx erro do cliente (404 Not Found, 403 Forbidden), 5xx erro do servidor (500 Internal Server Error).</p>
+
+      <!-- Widget: HTTP Anatomy -->
+      <div class="widget" id="httpWidget">
+        <h4>Anatomia de Requisição/Resposta HTTP</h4>
+        <div class="tab-buttons">
+          <button class="active" id="httpTabReq" onclick="httpShowTab('req')">GET Requisição</button>
+          <button id="httpTabResp" onclick="httpShowTab('resp')">200 Resposta</button>
+          <button id="httpTabVersions" onclick="httpShowTab('versions')">HTTP/1.0 vs 1.1 vs 2</button>
+        </div>
+        <div id="httpPanelReq">
+          <div class="http-panel">
+            <div class="http-line" onclick="httpExplain(this,'req-line')"><span class="hl-method">GET</span>&nbsp;<span class="hl-path">/index.html</span>&nbsp;<span class="hl-proto">HTTP/1.1</span></div>
+            <div class="http-line" onclick="httpExplain(this,'host')"><span class="hl-key">Host:</span>&nbsp;<span class="hl-val">www.exemplo.com.br</span></div>
+            <div class="http-line" onclick="httpExplain(this,'ua')"><span class="hl-key">User-Agent:</span>&nbsp;<span class="hl-val">Mozilla/5.0 (Firefox/120)</span></div>
+            <div class="http-line" onclick="httpExplain(this,'accept')"><span class="hl-key">Accept:</span>&nbsp;<span class="hl-val">text/html,application/xhtml+xml</span></div>
+            <div class="http-line" onclick="httpExplain(this,'accept-enc')"><span class="hl-key">Accept-Encoding:</span>&nbsp;<span class="hl-val">gzip, deflate, br</span></div>
+            <div class="http-line" onclick="httpExplain(this,'conn')"><span class="hl-key">Connection:</span>&nbsp;<span class="hl-val">keep-alive</span></div>
+            <div class="http-line" onclick="httpExplain(this,'cookie')"><span class="hl-key">Cookie:</span>&nbsp;<span class="hl-val">sessionid=abc123; pref=dark</span></div>
+          </div>
+        </div>
+        <div id="httpPanelResp" style="display:none">
+          <div class="http-panel">
+            <div class="http-line" onclick="httpExplain(this,'status')"><span class="hl-proto">HTTP/1.1</span>&nbsp;<span class="hl-status">200 OK</span></div>
+            <div class="http-line" onclick="httpExplain(this,'date')"><span class="hl-key">Date:</span>&nbsp;<span class="hl-val">Thu, 05 Jun 2025 14:22:00 GMT</span></div>
+            <div class="http-line" onclick="httpExplain(this,'ct')"><span class="hl-key">Content-Type:</span>&nbsp;<span class="hl-val">text/html; charset=UTF-8</span></div>
+            <div class="http-line" onclick="httpExplain(this,'cl')"><span class="hl-key">Content-Length:</span>&nbsp;<span class="hl-val">4821</span></div>
+            <div class="http-line" onclick="httpExplain(this,'ce')"><span class="hl-key">Content-Encoding:</span>&nbsp;<span class="hl-val">gzip</span></div>
+            <div class="http-line" onclick="httpExplain(this,'cache')"><span class="hl-key">Cache-Control:</span>&nbsp;<span class="hl-val">max-age=3600</span></div>
+            <div class="http-line" onclick="httpExplain(this,'set-cookie')"><span class="hl-key">Set-Cookie:</span>&nbsp;<span class="hl-val">sessionid=abc123; Path=/; Secure</span></div>
+            <div class="http-line" onclick="httpExplain(this,'body')"><span class="hl-body">&lt;!DOCTYPE html&gt;&lt;html&gt;…&lt;/html&gt;</span></div>
+          </div>
+        </div>
+        <div id="httpPanelVersions" style="display:none">
+          <table>
+            <thead><tr><th>Característica</th><th>HTTP/1.0</th><th>HTTP/1.1</th><th>HTTP/2</th></tr></thead>
+            <tbody>
+              <tr><td>Conexões persistentes</td><td>Não</td><td>Sim (keep-alive)</td><td>Sim (multiplexada)</td></tr>
+              <tr><td>Pipelining</td><td>Não</td><td>Sim (limitado)</td><td>Streams paralelos</td></tr>
+              <tr><td>Compressão de headers</td><td>Não</td><td>Não</td><td>Sim (HPACK)</td></tr>
+              <tr><td>Server push</td><td>Não</td><td>Não</td><td>Sim</td></tr>
+              <tr><td>Protocolo base</td><td>TCP</td><td>TCP</td><td>TCP (HTTP/3: QUIC/UDP)</td></tr>
+              <tr><td>Head-of-line blocking</td><td>Sim</td><td>Parcialmente</td><td>Sim (TCP), resolvido no HTTP/3</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="http-explain" id="httpExplainBox">Clique em qualquer linha para ver uma explicação.</div>
+      </div>
+
+      <h3>7.3.5 A Web Móvel e Busca na Web</h3>
+      <p>Com smartphones, a Web precisou adaptar-se a telas pequenas e conexões mais lentas. Técnicas: <em>responsive design</em> com CSS media queries, imagens adaptativas, conteúdo reduzido. O padrão HTML5 e CSS3 facilitaram muito esse trabalho. Aplicativos nativos e Web apps (Progressive Web Apps) disputam o papel de interface principal no mobile.</p>
+      <p>A <strong>busca na Web</strong> resolve o problema de encontrar páginas num espaço imenso. Motores de busca como o Google usam <em>crawlers</em> que seguem links e indexam páginas, construindo um índice invertido massivo. O <em>PageRank</em> (Google, 1998) mede a importância de uma página pelo número e qualidade dos links que apontam para ela — imitando citações em artigos acadêmicos. Consultas são respondidas classificando as páginas pelo score combinado de relevância textual e PageRank.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §7.3 (pp. 646–696)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>7.4 Streaming de Áudio e Vídeo</h2>
+      <p>Áudio e vídeo em tempo real são uma das cargas de tráfego mais exigentes da Internet moderna. Estima-se que 90% do tráfego da Internet será vídeo em poucos anos. A diferença crítica em relação ao tráfego Web é que mídia de streaming deve ser reproduzida a uma taxa predeterminada — paradas e variações de atraso (<strong>jitter</strong>) degradam diretamente a qualidade percebida. O conceito central é <strong>mídia contínua</strong> (continuous media): áudio e vídeo que precisam ser reproduzidos dentro de um intervalo de tempo bem definido.</p>
+
+      <h3>7.4.1 Áudio Digital</h3>
+      <p>Uma onda sonora é uma onda de pressão acústica unidimensional. O ouvido humano percebe frequências de 20 Hz a 20 kHz. Para digitalizar, usa-se um <strong>ADC (Analog-to-Digital Converter)</strong> que amostra a amplitude da onda em intervalos regulares. Pelo <strong>teorema de Nyquist</strong> (Cap. 2), basta amostrar a 2f Hz para capturar todas as frequências até f. O número finito de bits por amostra introduz <strong>ruído de quantização</strong>.</p>
+      <p>Exemplos de parâmetros: telefonia (8 bits, 8000 amostras/s, μ-law → 64 kbps); CD de áudio (16 bits, 44.100 amostras/s, estéreo → 1,411 Mbps sem compressão). A compressão de áudio pode ser <em>sem perdas</em> (lossless) ou <em>com perdas</em> (lossy). Os formatos lossy mais populares são <strong>MP3 (MPEG Audio Layer 3)</strong> e <strong>AAC (Advanced Audio Coding, em MP4)</strong>, ambos baseados em <strong>codificação perceptual</strong>: transformada de Fourier do sinal, modelo psicoacústico para determinar frequências <em>mascaradas</em> (inaudíveis porque sons mais fortes em frequências próximas as cobrem — <em>frequency masking</em> — ou porque o ouvido demora a recuperar sensibilidade após um som forte — <em>temporal masking</em>), alocação de bits apenas às frequências perceptíveis, e Huffman encoding. MP3 comprime áudio estéreo rock de 1,411 Mbps para 96 kbps com perda imperceptível.</p>
+
+      <h3>7.4.2 Vídeo Digital</h3>
+      <p>Vídeo é uma sequência de frames (imagens). O olho humano aceita ~25–30 frames/s como movimento suave. Resolução padrão: 640×480 px (NTSC), 720×480 px (DVD), 1280×720 px (HDTV 720p), 1920×1080 px (Full HD). Com 24 bits por pixel (RGB) e 30 fps, vídeo 640×480 exige >200 Mbps — totalmente inviável para transmissão. Compressão é obrigatória.</p>
+      <p><strong>JPEG</strong> (Joint Photographic Experts Group) comprime imagens estáticas em passos: conversão para YCbCr (luminância + crominância), sub-amostragem de crominância (olho é menos sensível à cor), divisão em blocos 8×8, <strong>DCT (Discrete Cosine Transform)</strong> por bloco, quantização dos coeficientes DCT (passo com perdas — altos coeficientes de frequência são descartados), codificação de comprimento de corrida em zigue-zague e Huffman. Razões de compressão de 10:1 a 20:1 com qualidade aceitável.</p>
+      <p><strong>MPEG</strong> (Motion Picture Experts Group) é JPEG por frame mais exploração da <em>redundância temporal</em> entre frames consecutivos. Três tipos de frames: <strong>I (intra)</strong> codificados como JPEG independentemente; <strong>P (predictive)</strong> codificam apenas diferenças em relação ao frame I ou P anterior; <strong>B (bidirectional)</strong> codificam diferenças em relação a frames passados e futuros. A sequência I-B-B-P-B-B-P-I… comprime drasticamente. Padrões: MPEG-1 (~1 Mbps, qualidade VHS), MPEG-2 (4–8 Mbps, DVD e TV digital), MPEG-4/H.264 (AVC) — codifica a metade da taxa com a mesma qualidade, base do streaming moderno e Blu-ray.</p>
+
+      <h3>7.4.3 Streaming de Mídia Armazenada</h3>
+      <p>O caso mais simples: o usuário assiste um vídeo pré-gravado (YouTube, Netflix). O desafio é iniciar a reprodução com baixo atraso, sem pausas mesmo com variações de banda. A solução é manter um <strong>buffer de playout</strong> no cliente — o player acumula alguns segundos antes de começar. Se a rede atrasar, o buffer absorve o jitter; se o buffer esvaziar, ocorre uma pausa perceptível (rebuffering).</p>
+      <p><strong>DASH (Dynamic Adaptive Streaming over HTTP)</strong> resolve o problema de qualidade variável: o vídeo é encodado em múltiplas qualidades (bitrates), cada um dividido em segmentos de poucos segundos. O cliente mede a banda disponível e solicita segmentos na maior qualidade suportável. Assim, a qualidade adapta-se sem interrupções. Não há protocolo especial — tudo sobre HTTP, o que passa em qualquer CDN e proxy.</p>
+
+      <h3>7.4.4 Streaming ao Vivo e VoIP</h3>
+      <p>Rádio e TV ao vivo na Internet enfrentam latência mais crítica. Em transmissões ao vivo, o atraso tolerável é maior (alguns segundos são aceitáveis), diferente de conferências interativas onde >150 ms já prejudica a conversa.</p>
+      <p><strong>VoIP (Voice over IP)</strong> e videoconferência são o caso mais difícil: latência de ponta a ponta deve ficar abaixo de ~150 ms para conversação natural. Isso levou ao desenvolvimento do <strong>RTP (Real-time Transport Protocol)</strong>, definido na RFC 3550. O RTP roda sobre UDP e adiciona: número de sequência (para detectar perda e reordenar), timestamp (para sincronizar áudio e vídeo e mascarar jitter no playout), SSRC (identificador da fonte). O <strong>RTCP (RTP Control Protocol)</strong> carrega estatísticas de QoS. O <strong>RTSP (Real-Time Streaming Protocol)</strong>, RFC 2326, é o "controle remoto" — permite pause, play, seek em fluxos armazenados, similar ao HTTP mas orientado a mídia.</p>
+      <p>Para mascarar jitter no playout, o receptor mantém um <em>playout buffer</em> adaptativo: se os pacotes chegam com atraso variável, reproduz-se a amostra na hora certa usando amostras do buffer, ou interpola-se a lacuna se o pacote chegar tarde demais. A <strong>supressão de silêncio</strong> (silence suppression) não transmite pacotes durante pausas na fala, reduzindo largura de banda em ~50%.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §7.4 (pp. 697–733)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>7.5 Distribuição de Conteúdo</h2>
+      <p>A Internet começou como rede de comunicação; hoje é dominantemente uma rede de distribuição de <em>conteúdo</em>. YouTube, Netflix, Facebook e semelhantes são responsáveis pela maior parte do tráfego global. Essa mudança impôs novos requisitos: servidores populares precisam atender milhões de usuários simultaneamente, com boa latência em qualquer parte do mundo. Duas arquiteturas complementares surgiram: <strong>CDNs (Content Delivery Networks)</strong> e redes <strong>P2P (Peer-to-Peer)</strong>.</p>
+
+      <h3>7.5.1 Conteúdo e Tráfego na Internet</h3>
+      <p>O tráfego na Internet muda rapidamente em composição. Até 1994 era dominado por FTP. A Web assumiu rapidamente. Em 2000–2003, P2P de música (Napster, Gnutella) superou a Web. Depois vieram os vídeos em streaming. A distribuição de popularidade segue a <strong>Lei de Zipf</strong>: se há N itens, a frequência de acesso ao k-ésimo mais popular é aproximadamente C/k, onde C = 1/(1 + 1/2 + … + 1/N). Em outras palavras, o item mais popular é duas vezes mais acessado que o segundo, três vezes mais que o terceiro, etc. Essa é uma distribuição de <strong>lei de potência (power law)</strong> — a cauda é muito mais pesada do que em distribuições normais. Em log-log, é uma linha reta.</p>
+      <p>A implicação para caches é dupla: (1) os itens populares são excelentes candidatos a cache — um cache pequeno pode servir uma fração enorme das requisições; (2) a "longa cauda" de itens impopulares não pode ser eficientemente cacheada, e juntos esses itens ainda representam parcela significativa do tráfego total.</p>
+
+      <h3>7.5.2 Server Farms e Proxies Web</h3>
+      <p>Uma única máquina não consegue atender um site popular. A solução no lado do servidor é o <strong>server farm</strong>: um cluster de máquinas com um <em>front end</em> (load balancer) que distribui requisições entre os servidores. O balanceamento pode ser feito por DNS (retornando uma lista rotativa de IPs), por roteadores de camada 4 ou por <em>proxies reversos</em> que inspecionam headers HTTP. O front end é um <strong>middlebox</strong> — opera em múltiplas camadas da pilha, violando o princípio estrito do design em camadas, mas sendo útil na prática.</p>
+      <p>No lado do cliente, um <strong>proxy Web</strong> compartilha um cache entre múltiplos usuários de uma organização ou ISP. Quando um usuário requisita uma página, o browser consulta o proxy; se o proxy tiver a página em cache e ela ainda for válida, retorna diretamente sem contatar o servidor. Múltiplos proxies podem ser encadeados (<em>upstream/downstream</em>). O benefício diminui com o tamanho do grupo pelo efeito da longa cauda: acima de ~100 usuários, novos membros provavelmente requisitarão páginas únicas não cacheadas.</p>
+
+      <h3>7.5.3 Redes de Distribuição de Conteúdo (CDNs)</h3>
+      <p>CDNs invertem o modelo de caching: em vez de clientes procurarem caches, o <em>provedor</em> distribui cópias do conteúdo para nós em todo o mundo e direciona cada cliente para o nó mais próximo. A técnica padrão para isso é o <strong>redirecionamento DNS</strong>: o servidor DNS da CDN, ao responder a uma consulta, verifica o IP do cliente (ou do seu resolver) e retorna o IP do nó da CDN mais próximo geograficamente e com menor carga. O cliente então busca o conteúdo diretamente desse nó.</p>
+      <p>Benefícios: (1) escalabilidade — a árvore de distribuição CDN→nós locais→clientes é eficiente mesmo com bilhões de clientes; (2) latência menor — TCP slow-start rampa mais rápido para RTTs menores, e o caminho de rede é mais curto; (3) carga distribuída — o servidor de origem não precisa responder cada requisição. O mecanismo do Akamai, pioneiro em 1998, usa dois níveis de redirecionamento DNS: um mapeamento geográfico e um segundo para balancear carga dentro do datacenter local, com TTLs curtos para permitir failover rápido.</p>
+      <p>Na prática, o dono do site (ex: <em>fluffyvideo.com</em>) modifica suas páginas para que os links de conteúdo pesado (vídeos, imagens) apontem para <em>www.cdn.com/fluffyvideo/…</em>; o servidor de origem serve apenas a página HTML principal. A CDN serve o bulk dos bytes.</p>
+
+      <!-- Widget: CDN vs servidor de origem -->
+      <div class="widget" id="cdnWidget">
+        <h4>CDN vs Servidor de Origem — Latência por Região</h4>
+        <div class="tab-buttons">
+          <button class="active" id="cdnBtnOrigin" onclick="cdnShow('origin')">Sem CDN (servidor único)</button>
+          <button id="cdnBtnCDN" onclick="cdnShow('cdn')">Com CDN (nós regionais)</button>
+        </div>
+        <canvas id="cdnCanvas" class="cdn-map"></canvas>
+        <table class="cdn-latency-table">
+          <thead><tr><th>Cliente</th><th>Latência</th><th>Via</th></tr></thead>
+          <tbody id="cdnTableBody"></tbody>
+        </table>
+        <p style="font-size:.82rem; color:var(--muted); margin-top:.5rem;">Alterne entre os modos para ver como a CDN reduz a latência percebida por clientes distantes do servidor de origem.</p>
+      </div>
+
+      <h3>7.5.4 Redes Peer-to-Peer — BitTorrent</h3>
+      <p>Em redes P2P, não há infraestrutura central: cada computador age como cliente e servidor. O sistema se auto-escala: quanto mais usuários quiserem um arquivo, mais cópias estarão disponíveis. Napster (1999) foi a primeira grande rede P2P, mas usava índice centralizado — o que permitiu que a Justiça derrubasse o serviço em 2001. Sistemas como Gnutella usaram busca distribuída por flooding. Hoje, <strong>BitTorrent</strong> é o protocolo P2P dominante.</p>
+      <p><strong>Como o BitTorrent funciona:</strong></p>
+      <ol>
+        <li>O distribuidor cria um arquivo <strong>.torrent</strong> (descritor) contendo metadados: hash SHA1 de cada <em>peça</em> do arquivo (tipicamente 256 KB), e o endereço do <strong>tracker</strong>.</li>
+        <li>O tracker é um servidor que mantém a lista de peers que têm partes do arquivo. Não transmite o conteúdo — apenas faz o serviço de encontro (<em>rendezvous</em>).</li>
+        <li>Um novo usuário (<em>leecher</em>) baixa o .torrent, contata o tracker e obtém uma lista de peers. Conecta-se a vários peers e começa a trocar peças.</li>
+        <li><strong>Política rarest-first:</strong> o cliente prioriza baixar as peças mais raras primeiro, melhorando a disponibilidade global das peças.</li>
+        <li><strong>Tit-for-tat:</strong> cada peer prioriza enviar dados a quem lhe enviou mais recentemente. Peers que só baixam sem enviar (<em>free-riders</em>) são <em>choked</em> — têm sua conexão suspensa. Um slot de <em>optimistic unchoking</em> abre periodicamente para novos peers, permitindo que recém-chegados comecem a baixar.</li>
+        <li>Quando um peer baixa tudo e vira <em>seeder</em>, tipicamente não recebe mais nada em troca — a motivação para continuar é altruísta ou reputacional.</li>
+      </ol>
+      <p>O mecanismo tit-for-tat é um exemplo de <strong>jogo iterado</strong> na teoria dos jogos: cooperar é o equilíbrio estável quando as interações se repetem. DHTs (<em>Distributed Hash Tables</em>), como Kademlia, são usadas em clientes modernos para funcionar sem tracker central, mapeando hashes de infohash para peers via roteamento XOR.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §7.5 (pp. 734–757)</p>
+    </section>
+
+    <section class="conclusion">
+      <h2>Conclusão</h2>
+      <p>A camada de aplicação é onde reside a experiência real da Internet. DNS transforma nomes em endereços de forma transparente e escalável, usando uma hierarquia de servidores com cache agressivo. O e-mail — ainda o protocolo de mensagens mais usado — combina SMTP (entrega) com IMAP/POP3 (acesso) e MIME (conteúdo rico). A Web usa HTTP sobre TCP, com cookies para estado de sessão e múltiplas versões do protocolo para melhorar desempenho, de conexões persistentes no HTTP/1.1 a multiplexação de streams no HTTP/2.</p>
+      <p>Streaming de vídeo tornou-se a maior carga da Internet, exigindo codificação perceptual (MP3/AAC, JPEG/MPEG), buffering de playout para mascarar jitter, e DASH para adaptação de qualidade. VoIP e videoconferência impõem restrições severas de latência (&lt;150 ms), exigindo UDP com RTP/RTCP e pacotes curtos. Distribuição de conteúdo escala com CDNs — que usam redirecionamento DNS para guiar cada cliente ao nó mais próximo — e redes P2P como BitTorrent, que são auto-escaláveis graças ao mecanismo tit-for-tat e ao princípio rarest-first. A Lei de Zipf explica por que caches e CDNs são eficazes para conteúdo popular e por que a longa cauda ainda exige soluções P2P.</p>
+    </section>
+
+    <section class="exercises">
+      <h2>Exercícios</h2>
+
+      <div class="quiz" data-quiz>
+        <p class="question">1. Numa consulta DNS iterativa para <code>www.cs.mit.edu</code>, quem é responsável por contactar cada servidor da cadeia (raiz → TLD → autoritativo)?</p>
+        <ul class="options">
+          <li><button>O servidor raiz, que encadeia todas as consultas</button></li>
+          <li><button data-correct>O resolver local (ou o próprio cliente), que recebe referências e continua por conta própria</button></li>
+          <li><button>O servidor autoritativo de <code>mit.edu</code></button></li>
+          <li><button>O servidor TLD <code>.edu</code></button></li>
+        </ul>
+        <div class="explanation">Na consulta iterativa, cada servidor retorna apenas uma referência ao próximo. O resolver local é quem acompanha a cadeia e envia cada consulta subsequente. Na recursiva, o servidor local assume toda a responsabilidade.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">2. Um administrador quer que e-mails para <code>@empresa.com.br</code> sejam entregues ao servidor <code>mail.empresa.com.br</code>. Que tipo de registro DNS deve criar?</p>
+        <ul class="options">
+          <li><button>Registro A</button></li>
+          <li><button>Registro CNAME</button></li>
+          <li><button data-correct>Registro MX</button></li>
+          <li><button>Registro NS</button></li>
+        </ul>
+        <div class="explanation">O registro MX (Mail Exchange) mapeia um domínio para o(s) servidor(es) que aceitam e-mail para ele. O registro A mapeia um nome para um IP. CNAME cria aliases. NS indica os servidores de nomes da zona.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">3. Qual é a principal diferença funcional entre SMTP e IMAP no ecossistema de e-mail?</p>
+        <ul class="options">
+          <li><button>SMTP usa criptografia; IMAP não</button></li>
+          <li><button>IMAP é mais antigo que SMTP</button></li>
+          <li><button data-correct>SMTP faz entrega (push) entre MTAs; IMAP permite ao UA acessar (pull) mensagens armazenadas no servidor</button></li>
+          <li><button>SMTP funciona sobre UDP; IMAP sobre TCP</button></li>
+        </ul>
+        <div class="explanation">SMTP é um protocolo push: o MTA remetente conecta ao MTA destinatário e empurra a mensagem. IMAP é pull: o UA (cliente) consulta o servidor para ler, organizar e gerenciar mensagens que ficam armazenadas remotamente, ideal para multi-dispositivos.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">4. Por que conexões persistentes (HTTP/1.1) são mais eficientes que uma nova conexão TCP por requisição (HTTP/1.0) em páginas com muitos recursos embutidos?</p>
+        <ul class="options">
+          <li><button>Porque HTTP/1.1 usa UDP em vez de TCP</button></li>
+          <li><button data-correct>Porque cada nova conexão TCP desperdiça uma RTT para o handshake e começa o slow-start do zero; conexões reutilizadas evitam esses custos</button></li>
+          <li><button>Porque HTTP/1.1 comprime automaticamente os dados</button></li>
+          <li><button>Porque conexões persistentes eliminam a necessidade de cookies</button></li>
+        </ul>
+        <div class="explanation">Cada nova conexão TCP exige pelo menos 1 RTT para o three-way handshake. Além disso, o TCP slow-start reduz o throughput no início. Com conexões persistentes, esses custos se amortizam sobre múltiplas requisições, tornando o carregamento de páginas com dezenas de recursos muito mais rápido.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">5. Explique o mecanismo de funcionamento dos cookies e como eles permitem rastreamento entre sites (<em>cross-site tracking</em>) por agências de publicidade.</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">
+          <strong>Cookie básico:</strong> O servidor envia <code>Set-Cookie: id=xyz; Domain=ad.com; Path=/</code> na resposta HTTP. Em cada requisição subsequente ao mesmo domínio, o navegador inclui automaticamente o cookie. Assim o servidor pode identificar o usuário sem login explícito.
+          <br><br>
+          <strong>Cross-site tracking:</strong> Uma agência de anúncios (<em>ad.com</em>) coloca um pixel 1×1 invisível em milhares de sites parceiros. Cada vez que o navegador carrega uma página com esse pixel, faz uma requisição a <em>ad.com</em> e envia o cookie <em>ad.com</em>. Com o tempo, a agência sabe todos os sites que o usuário visitou — um perfil comportamental completo, sem que o usuário jamais tenha visitado <em>ad.com</em> diretamente. Navegadores modernos bloqueiam cookies de terceiros por padrão para mitigar isso.
+        </div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">6. Por que a Lei de Zipf justifica o uso de CDNs e caches para conteúdo Web popular, mas não resolve completamente o problema da "longa cauda"?</p>
+        <ul class="options">
+          <li><button>Porque CDNs só funcionam com vídeos, não com texto</button></li>
+          <li><button data-correct>Porque Zipf implica que poucos itens concentram a maioria das requisições (ótimos para cache), mas a imensa quantidade de itens impopulares somados ainda representa tráfego significativo que não vale cachear individualmente</button></li>
+          <li><button>Porque CDNs não suportam HTTPS</button></li>
+          <li><button>Porque a Lei de Zipf só se aplica a buscas de texto, não a vídeo</button></li>
+        </ul>
+        <div class="explanation">Com distribuição Zipf, um cache que armazena os top-k itens mais populares serve uma fração C·∑(1/i) das requisições, que cresce rapidamente para k pequeno. Mas a "longa cauda" (itens de rank alto) tem muitos itens únicos que somados representam parcela relevante do tráfego — itens que cada usuário requisita apenas uma vez, impossíveis de cachear eficientemente. P2P complementa CDNs aqui.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">7. Descreva como o mecanismo <em>tit-for-tat</em> do BitTorrent desincentiva <em>free-riders</em> e por que ele resulta num sistema mais eficiente.</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">
+          <strong>Funcionamento:</strong> Cada peer BitTorrent mede a taxa de upload que recebe de seus peers vizinhos. Periodicamente, ele prioriza enviar dados aos peers que mais lhe enviaram recentemente (<em>unchoked</em>). Peers que baixam mas não enviam recebem menos dados em troca (<em>choked</em>). Um slot de <em>optimistic unchoke</em> abre periodicamente para experimentar novos peers e dar chance a recém-chegados.
+          <br><br>
+          <strong>Por que funciona:</strong> Peers com comportamento cooperativo (bom upload) formam grupos que trocam dados rapidamente entre si. Free-riders ficam sem parceiros dispostos a servir, recebendo poucos dados. O resultado é que a capacidade coletiva de upload da rede é aproveitada ao máximo — diferente de modelos cliente-servidor onde o servidor é gargalo.
+        </div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">8. Qual das alternativas descreve corretamente o papel do RTP no streaming de mídia em tempo real?</p>
+        <ul class="options">
+          <li><button>RTP substitui o TCP e garante entrega confiável de mídia</button></li>
+          <li><button>RTP é um protocolo de sinalização para estabelecer chamadas VoIP</button></li>
+          <li><button data-correct>RTP roda sobre UDP e adiciona números de sequência, timestamps e identificador de fonte para permitir reordenação, sincronização de áudio/vídeo e eliminação de jitter no playout</button></li>
+          <li><button>RTP é o protocolo de controle que pausa e busca em um stream armazenado</button></li>
+        </ul>
+        <div class="explanation">RTP (RFC 3550) roda sobre UDP para minimizar latência. Ele não garante entrega, mas fornece os campos que o receptor precisa para lidar com perda, reordenação e jitter: número de sequência (detectar lacunas), timestamp (sincronizar playout), SSRC (identificar a fonte). RTSP é o protocolo de controle ("pause", "play"). RTCP carrega estatísticas de QoS.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">9. Explique como um CDN usa redirecionamento DNS para encaminhar cada cliente ao nó mais próximo, sem que o cliente precise de configuração especial.</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">
+          <strong>Mecanismo:</strong> O dono do site altera seus links de conteúdo para apontar a um domínio da CDN (ex: <code>www.cdn.com/site/video.mp4</code>). Quando o navegador precisa resolver esse nome, consulta o servidor DNS da CDN. Esse servidor DNS especial, em vez de retornar sempre o mesmo IP, analisa o endereço IP do resolver do cliente (como proxy da localização geográfica do usuário) e retorna o IP do nó da CDN que está geograficamente mais próximo e com menor carga.
+          <br><br>
+          <strong>Por que funciona sem configuração do cliente:</strong> O mecanismo usa apenas DNS padrão — o cliente faz uma consulta DNS normal. A "inteligência" está no servidor DNS da CDN. TTLs curtos (ex: 20 s) garantem que o mapeamento pode mudar rapidamente para redistribuir carga ou fazer failover.
+        </div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">10. Em MIME, um e-mail com texto e uma imagem JPEG anexada usa qual Content-Type?</p>
+        <ul class="options">
+          <li><button>text/html</button></li>
+          <li><button>image/jpeg</button></li>
+          <li><button data-correct>multipart/mixed</button></li>
+          <li><button>application/octet-stream</button></li>
+        </ul>
+        <div class="explanation"><code>multipart/mixed</code> combina múltiplas partes independentes (texto + anexo) num mesmo envelope MIME, cada parte com seu próprio Content-Type. <code>multipart/alternative</code> seria usado para a mesma mensagem em HTML e texto puro. <code>application/octet-stream</code> é o tipo genérico para dados binários.</div>
+      </div>
+    </section>
+
+    <section class="bibliography">
+      <h2>Bibliografia</h2>
+      <ul>
+        <li>Tanenbaum, A. S. &amp; Wetherall, D. J. <em>Computer Networks</em>, 5ª ed. Pearson, 2011. Capítulo 7 — The Application Layer (pp. 611–762).</li>
+        <li>Kurose, J. F. &amp; Ross, K. W. <em>Computer Networking: A Top-Down Approach</em>, 7ª ed. Pearson, 2017. Capítulos 2 (Application Layer) e 7 (Multimedia Networking).</li>
+        <li>Mockapetris, P. <em>Domain Names — Implementation and Specification</em>. RFC 1035, IETF, 1987. <a href="https://www.rfc-editor.org/rfc/rfc1035" target="_blank">rfc-editor.org/rfc/rfc1035</a></li>
+        <li>Fielding, R. et al. <em>Hypertext Transfer Protocol — HTTP/1.1</em>. RFC 2616, IETF, 1999. <a href="https://www.rfc-editor.org/rfc/rfc2616" target="_blank">rfc-editor.org/rfc/rfc2616</a></li>
+        <li>Schulzrinne, H. et al. <em>RTP: A Transport Protocol for Real-Time Applications</em>. RFC 3550, IETF, 2003. <a href="https://www.rfc-editor.org/rfc/rfc3550" target="_blank">rfc-editor.org/rfc/rfc3550</a></li>
+        <li>Cloudflare Learning Center. <em>What is a CDN?</em> <a href="https://www.cloudflare.com/learning/cdn/what-is-a-cdn/" target="_blank">cloudflare.com/learning/cdn/what-is-a-cdn/</a></li>
+      </ul>
+    </section>
+    <nav class="chapter-nav">
+      <a href="cap6.html">← Capítulo anterior</a>
+      <a href="cap8.html">Próximo capítulo →</a>
+    </nav>
+  </main>
+  <script src="../assets/widgets.js"></script>
+  <script>
+  // ---- DNS Widget ----
+  (function() {
+    const nodes = ['dn0','dn1','dn2','dn3','dn4','dn5','dn6'];
+    const msgs = [
+      'Usuário digita <em>www.exemplo.com.br</em> no navegador. O sistema operacional chama o resolver.',
+      'Resolver verifica o cache local — sem resultado. Enviando consulta ao servidor de nomes configurado…',
+      'Servidor raiz não conhece <em>www.exemplo.com.br</em>, mas retorna o endereço dos servidores do TLD <strong>.br</strong>.',
+      'Servidor do TLD .br retorna o endereço dos servidores autoritativos de <strong>exemplo.com.br</strong>.',
+      'Servidor com.br delega para o NS autoritativo de <strong>exemplo.com.br</strong>.',
+      'Servidor autoritativo retorna o registro A: <strong>203.0.113.42</strong> (TTL=300s). Resolver cacheia.',
+      'Navegador recebe o IP e abre conexão TCP à porta 80 (ou 443). Resolução completa em ~50 ms.'
+    ];
+    let step = -1;
+    const statusEl = document.getElementById('dnsStatus');
+    const cacheNote = document.getElementById('dnsCacheNote');
+    const iterNote = document.getElementById('dnsIterativeNote');
+    const iterCb = document.getElementById('dnsIterative');
+    const cacheCb = document.getElementById('dnsCacheRun');
+
+    function reset() {
+      step = -1;
+      nodes.forEach(id => {
+        const el = document.getElementById(id);
+        el.classList.remove('active','cached');
+        el.querySelector('.msg').innerHTML = msgs[nodes.indexOf(id)];
+      });
+      cacheNote.classList.remove('visible');
+      iterNote.style.display = 'none';
+      statusEl.textContent = 'Clique em "Próximo passo" para iniciar a resolução.';
+      document.getElementById('dnsResult').textContent = '203.0.113.42';
+    }
+
+    document.getElementById('dnsNext').addEventListener('click', function() {
+      if (cacheCb.checked && step === -1) {
+        // cache hit simulation
+        document.getElementById('dn0').classList.add('active');
+        document.getElementById('dn1').classList.add('cached');
+        cacheNote.classList.add('visible');
+        statusEl.textContent = 'Cache hit! Resposta retornada imediatamente pelo resolver local.';
+        step = nodes.length;
+        return;
+      }
+      if (step >= nodes.length - 1) return;
+      step++;
+      if (step > 0) document.getElementById(nodes[step-1]).classList.remove('active');
+      const el = document.getElementById(nodes[step]);
+      el.classList.add('active');
+      if (iterCb.checked && step >= 1 && step <= 4) {
+        iterNote.style.display = 'block';
+      } else {
+        iterNote.style.display = 'none';
+      }
+      statusEl.textContent = `Passo ${step + 1} de ${nodes.length}`;
+      if (step === nodes.length - 1) {
+        statusEl.textContent = 'Resolução concluída! IP retornado ao navegador.';
+      }
+    });
+
+    document.getElementById('dnsReset').addEventListener('click', reset);
+    iterCb.addEventListener('change', reset);
+    cacheCb.addEventListener('change', reset);
+  })();
+
+  // ---- HTTP Anatomy Widget ----
+  const httpExplains = {
+    'req-line': '<em>Linha de requisição:</em> Método (GET — leitura), caminho do recurso e versão do protocolo. O servidor usa isso para saber o que fazer.',
+    'host': '<em>Host:</em> Obrigatório no HTTP/1.1. Como um servidor pode hospedar múltiplos sites no mesmo IP (virtual hosting), esse header indica qual site o cliente quer.',
+    'ua': '<em>User-Agent:</em> Identifica o navegador e plataforma. Permite ao servidor enviar versões otimizadas (mobile vs desktop) ou detectar capacidades.',
+    'accept': '<em>Accept:</em> Tipos de conteúdo que o cliente aceita. O servidor escolhe o melhor formato disponível (negociação de conteúdo).',
+    'accept-enc': '<em>Accept-Encoding:</em> Algoritmos de compressão suportados. "br" = Brotli (melhor), "gzip" = padrão. O servidor comprime a resposta se puder.',
+    'conn': '<em>Connection: keep-alive</em> — solicita ao servidor que mantenha a conexão TCP aberta para requisições futuras (persistente). Padrão no HTTP/1.1.',
+    'cookie': '<em>Cookie:</em> O navegador envia automaticamente todos os cookies armazenados para aquele domínio. O servidor usa-os para identificar sessão e preferências.',
+    'status': '<em>Linha de status:</em> Versão do protocolo + código numérico + frase. 200 OK = requisição processada com sucesso e conteúdo retornado.',
+    'date': '<em>Date:</em> Data e hora em que o servidor gerou a resposta. Usado como base para calcular validade do cache.',
+    'ct': '<em>Content-Type:</em> Tipo MIME do corpo da resposta. O navegador usa isso para saber como renderizar — HTML, JSON, imagem, etc.',
+    'cl': '<em>Content-Length:</em> Tamanho do corpo em bytes. Permite ao cliente saber quando a resposta terminou sem fechar a conexão.',
+    'ce': '<em>Content-Encoding:</em> O corpo foi comprimido com gzip. O navegador descomprime automaticamente antes de processar.',
+    'cache': '<em>Cache-Control: max-age=3600</em> — o navegador pode cachear esta resposta por até 3600 segundos (1 hora) sem re-validar.',
+    'set-cookie': '<em>Set-Cookie:</em> O servidor pede ao navegador para armazenar este cookie. "Secure" = só enviar via HTTPS. "Path=/" = válido em todo o site.',
+    'body': '<em>Corpo da resposta:</em> O conteúdo HTML da página, comprimido com gzip. O navegador descomprime, faz o parsing do HTML e renderiza a página.'
+  };
+
+  function httpExplain(el, key) {
+    document.querySelectorAll('#httpWidget .http-line').forEach(l => l.classList.remove('selected'));
+    el.classList.add('selected');
+    const box = document.getElementById('httpExplainBox');
+    box.innerHTML = httpExplains[key] || 'Clique em outra linha.';
+  }
+
+  function httpShowTab(tab) {
+    ['Req','Resp','Versions'].forEach(t => {
+      document.getElementById('httpPanel'+t).style.display = 'none';
+      document.getElementById('httpTab'+t).classList.remove('active');
+    });
+    const map = {req:'Req', resp:'Resp', versions:'Versions'};
+    document.getElementById('httpPanel'+map[tab]).style.display = '';
+    document.getElementById('httpTab'+map[tab]).classList.add('active');
+    document.getElementById('httpExplainBox').innerHTML = 'Clique em qualquer linha para ver uma explicação.';
+  }
+
+  // ---- CDN Widget ----
+  (function() {
+    const canvas = document.getElementById('cdnCanvas');
+    const ctx = canvas.getContext('2d');
+    const tbody = document.getElementById('cdnTableBody');
+
+    function resize() {
+      canvas.width = canvas.offsetWidth;
+      canvas.height = canvas.offsetHeight;
+    }
+    resize();
+    window.addEventListener('resize', () => { resize(); draw(currentMode); });
+
+    const clients = [
+      { name: 'São Paulo', x: 0.25, y: 0.75, color: '#4fb3a9' },
+      { name: 'Londres',   x: 0.5,  y: 0.25, color: '#4fb3a9' },
+      { name: 'Tóquio',   x: 0.78, y: 0.65, color: '#4fb3a9' }
+    ];
+    const origin = { name: 'Origem\n(Amsterdam)', x: 0.5, y: 0.12 };
+    const cdnNodes = [
+      { name: 'CDN\nSão Paulo', x: 0.22, y: 0.55 },
+      { name: 'CDN\nLondres',   x: 0.5,  y: 0.38 },
+      { name: 'CDN\nTóquio',   x: 0.78, y: 0.45 }
+    ];
+
+    const latenciesOrigin = ['310 ms', '90 ms', '270 ms'];
+    const latenciesCDN    = ['22 ms',  '8 ms',  '18 ms'];
+
+    let currentMode = 'origin';
+
+    function px(node, prop) {
+      return prop === 'x' ? node.x * canvas.width : node.y * canvas.height;
+    }
+
+    function drawNode(node, fillColor, radius) {
+      const x = px(node,'x'), y = px(node,'y');
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI*2);
+      ctx.fillStyle = fillColor;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#e6e1d7';
+      ctx.font = `${Math.max(9, canvas.width*0.019)}px 'Helvetica Neue', Arial, sans-serif`;
+      ctx.textAlign = 'center';
+      const lines = node.name.split('\n');
+      lines.forEach((l,i) => ctx.fillText(l, x, y + radius + 13 + i*13));
+    }
+
+    function drawArc(from, to, color, label, dashed) {
+      const fx = px(from,'x'), fy = px(from,'y');
+      const tx = px(to,'x'),   ty = px(to,'y');
+      ctx.beginPath();
+      ctx.setLineDash(dashed ? [5,4] : []);
+      ctx.moveTo(fx, fy);
+      ctx.lineTo(tx, ty);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = dashed ? 1 : 2;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (label) {
+        const mx = (fx+tx)/2, my = (fy+ty)/2;
+        ctx.font = `bold ${Math.max(9, canvas.width*0.018)}px ui-monospace, Menlo, monospace`;
+        ctx.fillStyle = color;
+        ctx.textAlign = 'center';
+        ctx.fillText(label, mx+6, my-6);
+      }
+    }
+
+    function draw(mode) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      // background grid dots
+      ctx.fillStyle = 'rgba(255,255,255,0.04)';
+      for(let x=0; x<canvas.width; x+=24) for(let y=0; y<canvas.height; y+=24) {
+        ctx.beginPath(); ctx.arc(x,y,1.2,0,Math.PI*2); ctx.fill();
+      }
+
+      const R = Math.max(10, canvas.width * 0.025);
+
+      if (mode === 'origin') {
+        clients.forEach((c, i) => {
+          drawArc(c, origin, '#e0a458', latenciesOrigin[i]);
+        });
+        drawNode(origin, '#4fb3a9', R*1.3);
+        ctx.fillStyle = '#e6e1d7';
+        ctx.font = `${Math.max(9, canvas.width*0.018)}px 'Helvetica Neue', Arial`;
+        ctx.textAlign = 'center';
+        ctx.fillText('Servidor único (Amsterdam)', canvas.width/2, canvas.height - 8);
+      } else {
+        // distribution lines from origin to CDN nodes
+        cdnNodes.forEach(n => drawArc(origin, n, 'rgba(79,179,169,0.25)', '', true));
+        clients.forEach((c, i) => {
+          drawArc(c, cdnNodes[i], '#5cb85c', latenciesCDN[i]);
+        });
+        cdnNodes.forEach(n => drawNode(n, '#e0a458', R));
+        ctx.fillStyle = '#e6e1d7';
+        ctx.font = `${Math.max(9, canvas.width*0.018)}px 'Helvetica Neue', Arial`;
+        ctx.textAlign = 'center';
+        ctx.fillText('CDN distribui conteúdo para nós regionais', canvas.width/2, canvas.height - 8);
+      }
+      clients.forEach(c => drawNode(c, c.color, R));
+      drawNode(origin, mode==='origin' ? '#4fb3a9' : 'rgba(79,179,169,0.45)', R*1.3);
+
+      // update table
+      tbody.innerHTML = clients.map((c,i) => {
+        const lat = mode==='origin' ? latenciesOrigin[i] : latenciesCDN[i];
+        const cls = mode==='origin' ? 'bad' : 'good';
+        const via = mode==='origin' ? 'Servidor origem' : `CDN ${c.name}`;
+        return `<tr><td>${c.name}</td><td class="${cls}">${lat}</td><td>${via}</td></tr>`;
+      }).join('');
+    }
+
+    function cdnShow(mode) {
+      currentMode = mode;
+      document.getElementById('cdnBtnOrigin').classList.toggle('active', mode==='origin');
+      document.getElementById('cdnBtnCDN').classList.toggle('active', mode==='cdn');
+      draw(mode);
+    }
+    window.cdnShow = cdnShow;
+    cdnShow('origin');
+  })();
+  </script>
+</body>
+</html>
