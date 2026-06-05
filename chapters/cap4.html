@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Capítulo 4 — A Subcamada de Controle de Acesso ao Meio | Redes de Computadores</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+  <header class="chapter-header">
+    <p><a href="../index.html">← Índice</a></p>
+    <h1>Capítulo 4 — A Subcamada de Controle de Acesso ao Meio</h1>
+    <p>Em redes de difusão (<em>broadcast</em>), o problema central é decidir <strong>quem usa o canal compartilhado quando há disputa por ele</strong>. Esse é o trabalho da subcamada de controle de acesso ao meio (MAC, <em>Medium Access Control</em>), a parte inferior da camada de enlace. Este capítulo percorre os protocolos de alocação de canal — do ALOHA pioneiro ao CSMA/CD da Ethernet e ao CSMA/CA do 802.11 —, as principais tecnologias de LAN com e sem fio (Ethernet, Wi-Fi, WiMAX, Bluetooth, RFID) e, por fim, como interligar essas redes no nível de enlace usando <em>bridges</em>, árvore de cobertura e VLANs.</p>
+  </header>
+  <main>
+    <section class="content-section">
+      <h2>4.1 O Problema da Alocação de Canal</h2>
+      <p>Toda a subcamada MAC existe para resolver uma pergunta: quando vários nós compartilham um único canal de difusão, <strong>quem transmite a seguir</strong>? A camada de enlace que vimos no Capítulo 3 supõe enlaces ponto a ponto; aqui o canal é multiacesso (também chamado de canal de acesso aleatório), e qualquer transmissão simultânea de dois nós resulta em uma <strong>colisão</strong> que destrói ambos os quadros.</p>
+      <h3>4.1.1 Alocação estática de canal</h3>
+      <p>A solução tradicional é fatiar a capacidade do canal estaticamente, com FDM (divisão por frequência) ou TDM (divisão por tempo): cada um dos <em>N</em> usuários recebe uma fatia fixa. Isso funciona bem quando o número de usuários é pequeno, constante e com tráfego contínuo (por exemplo, estações de rádio FM). Mas o tráfego de computadores é <strong>intermitente</strong> (<em>bursty</em>), com picos da ordem de 1000:1 em relação à média. Quando um usuário fica em silêncio, sua fatia simplesmente se perde — ninguém mais pode usá-la.</p>
+      <p>A teoria de filas quantifica o custo. Para um canal de capacidade <em>C</em> com chegadas de Poisson a taxa λ e quadros de comprimento médio 1/μ bits, o atraso médio de uma fila M/M/1 é <code>T = 1 / (μC − λ)</code>. Se dividirmos o canal em <em>N</em> subcanais independentes, o atraso piora por um fator <em>N</em>: <code>T_N = N / (μC − λ) = N·T</code>. Ou seja, uma fila única alimentando uma estação rápida é sempre melhor do que <em>N</em> filas separadas para <em>N</em> estações lentas — o mesmo motivo pelo qual um banco com fila única para vários caixas atende melhor do que filas separadas. Por isso a alocação estática é um péssimo ajuste para tráfego intermitente, e precisamos de métodos dinâmicos.</p>
+      <h3>4.1.2 Premissas para alocação dinâmica</h3>
+      <p>Os protocolos dinâmicos são analisados sob cinco premissas: <strong>(1) tráfego independente</strong> — <em>N</em> estações independentes geram quadros a uma taxa constante e ficam bloqueadas até concluir o envio; <strong>(2) canal único</strong> — todos transmitem e recebem no mesmo canal; <strong>(3) colisões observáveis</strong> — quadros sobrepostos colidem e precisam ser retransmitidos, e todas as estações conseguem detectar a colisão; <strong>(4) tempo contínuo ou em <em>slots</em></strong> — o tempo pode ser contínuo (transmissão começa a qualquer instante) ou dividido em intervalos discretos (<em>slots</em>); <strong>(5) com ou sem detecção de portadora (<em>carrier sense</em>)</strong> — com detecção, a estação escuta o canal antes de transmitir e adia se estiver ocupado; sem detecção, ela transmite às cegas e só depois descobre se houve sucesso. Nenhum protocolo multiacesso garante entrega confiável: cabe às camadas superiores cuidar disso.</p>
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §4.1 (pp. 258–261).</p>
+    </section>
+    <section class="content-section">
+      <h2>4.2 Protocolos de Acesso Múltiplo</h2>
+      <h3>4.2.1 ALOHA</h3>
+      <p>O primeiro protocolo MAC nasceu no Havaí, no início dos anos 1970, com Norman Abramson: o <strong>ALOHA</strong>. A ideia é a mais simples possível — cada estação transmite <em>quando quiser</em>. Haverá colisões; quando um quadro é destruído, a estação espera um tempo aleatório e retransmite. Sistemas em que vários usuários disputam um canal comum desse jeito são chamados de sistemas de <strong>contenção</strong>.</p>
+      <p>No <strong>ALOHA puro</strong> (tempo contínuo), o período vulnerável de um quadro é de <em>duas</em> vezes seu tempo de transmissão: qualquer quadro que comece entre o instante <em>t₀</em> e <em>t₀+2t</em> colide com ele. Modelando o tráfego total (novos + retransmissões) como Poisson com média <em>G</em> quadros por tempo de quadro, a probabilidade de o período vulnerável estar livre é <code>e<sup>−2G</sup></code>, levando à vazão <code>S = G·e<sup>−2G</sup></code>. O máximo ocorre em <em>G</em> = 0,5, com <strong>S ≈ 0,184</strong> — apenas 18% de utilização.</p>
+      <p>No <strong>ALOHA slotted</strong> (proposto por Roberts, 1972), o tempo é dividido em <em>slots</em> do tamanho de um quadro, e as estações só podem começar a transmitir no início de um slot. Isso reduz o período vulnerável pela metade (apenas um tempo de quadro), dobrando a vazão: <code>S = G·e<sup>−G</sup></code>, com máximo em <em>G</em> = 1 e <strong>S = 1/e ≈ 0,368</strong> (37%). O ALOHA é historicamente importante: foi ressuscitado para alocar o canal de subida em modems a cabo e na anticolisão de etiquetas RFID.</p>
+
+      <div class="widget" data-aloha>
+        <h4>Vazão do ALOHA: puro vs. slotted</h4>
+        <p>As curvas mostram a vazão <em>S</em> (quadros úteis por tempo de quadro) em função da carga oferecida <em>G</em> (tentativas por tempo de quadro). Ajuste o <em>slider</em> para ver os valores em um dado <em>G</em>.</p>
+        <canvas width="600" height="300" style="width:100%;background:#11181f;border-radius:6px;"></canvas>
+        <label>Carga oferecida G = <output class="g-out">1.00</output></label>
+        <input type="range" class="g-slider" min="0" max="3" step="0.01" value="1">
+        <p>ALOHA puro: <span class="result pure-out">0.135</span> &nbsp;·&nbsp; ALOHA slotted: <span class="result slot-out">0.368</span></p>
+      </div>
+
+      <h3>4.2.2 Protocolos com detecção de portadora (CSMA)</h3>
+      <p>Em LANs, as estações conseguem detectar o que as outras estão fazendo, e por isso podem fazer muito melhor que 1/e. Protocolos em que a estação <em>escuta a portadora</em> antes de transmitir são chamados de <strong>CSMA</strong> (Carrier Sense Multiple Access). No <strong>1-persistente</strong>, a estação escuta; se o canal está livre, transmite com probabilidade 1; se ocupado, espera e transmite assim que ficar livre. Ainda há colisões (duas estações esperando o mesmo fim de transmissão disparam juntas, e o atraso de propagação pode fazer uma não ouvir a outra). No <strong>não persistente</strong>, em vez de monitorar continuamente o canal ocupado, a estação espera um tempo aleatório e tenta de novo — melhor utilização, porém maior atraso. No <strong>p-persistente</strong> (canais com <em>slots</em>), ao encontrar o slot livre a estação transmite com probabilidade <em>p</em> e adia com 1−<em>p</em>.</p>
+      <p>O grande salto é o <strong>CSMA/CD</strong> (CSMA with Collision Detection), base da Ethernet clássica: a estação escuta enquanto transmite e, ao detectar uma colisão, <em>aborta imediatamente</em> em vez de desperdiçar tempo enviando um quadro já corrompido. O detalhe crítico é o tempo para ter certeza de que o canal foi capturado: no pior caso, uma estação só pode confiar que conseguiu o canal depois de transmitir por <strong>2τ</strong> (duas vezes o tempo de propagação entre as estações mais distantes), pois é esse o tempo para uma colisão iniciada no outro extremo voltar até ela.</p>
+
+      <h3>4.2.3 Protocolos sem colisão</h3>
+      <p>Mesmo o CSMA/CD ainda sofre colisões durante o período de contenção. Os protocolos <strong>sem colisão</strong> eliminam isso completamente. No <strong>bit-map</strong> (protocolo de reserva), cada período de contenção tem <em>N</em> slots, um por estação; a estação <em>j</em> que deseja transmitir coloca um bit 1 no slot <em>j</em>; ao fim, todos sabem quem vai transmitir e em que ordem — zero colisões. A eficiência é <em>d/(d+N)</em> em carga baixa e <em>d/(d+1)</em> em carga alta. A <strong>passagem de bastão</strong> (<em>token passing</em>) consegue o mesmo passando um pequeno quadro (o <em>token</em>) de estação em estação numa ordem predefinida; só quem detém o token pode transmitir (base do Token Ring 802.5 e do FDDI). No <strong>countdown binário</strong>, as estações difundem seu endereço bit a bit, com OR lógico no canal; uma estação que vê um 1 numa posição em que seu bit é 0 desiste. A estação de maior endereço vence, com eficiência de 100%.</p>
+
+      <h3>4.2.4 Protocolos de contenção limitada</h3>
+      <p>Contenção (ALOHA) é ótima em carga baixa (baixo atraso); protocolos sem colisão são ótimos em carga alta (eficiência fixa). Os protocolos de <strong>contenção limitada</strong> combinam os dois: usam contenção em carga baixa e técnica sem colisão em carga alta. A probabilidade de uma estação adquirir o canal com <em>k</em> concorrentes e probabilidade ótima <em>p</em> = 1/<em>k</em> é <code>((k−1)/k)<sup>k−1</sup></code>, que cai para 1/e quando <em>k</em> cresce. A solução é dividir as estações em grupos e fazer a contenção por grupo. O <strong>protocolo de varredura em árvore adaptativa</strong> (inspirado em testes de sangue do Exército dos EUA na 2ª Guerra) organiza as estações nas folhas de uma árvore binária: se há colisão na raiz, a busca desce recursivamente, ajustando o nível inicial da busca conforme a estimativa de carga.</p>
+
+      <div class="widget" data-csmacd>
+        <h4>Simulador CSMA/CD: backoff exponencial binário</h4>
+        <p>Duas estações colidem repetidamente. Após a <em>i</em>-ésima colisão, cada uma escolhe um número aleatório de <em>slots</em> no intervalo [0, 2<sup>i</sup>−1] para esperar. A janela de contenção <strong>dobra</strong> a cada colisão (até 1023). Se as duas escolherem slots diferentes, a de menor slot transmite primeiro e ganha o canal.</p>
+        <button class="run-btn">Simular nova disputa</button>
+        <div class="cd-timeline" style="margin-top:1rem;"></div>
+      </div>
+
+      <h3>4.2.5 Protocolos para LAN sem fio</h3>
+      <p>Redes sem fio quebram duas premissas que valem em redes cabeadas. Primeiro, uma estação <strong>não consegue detectar colisões</strong> enquanto transmite, pois o sinal recebido é milhões de vezes mais fraco que o transmitido; por isso usa-se confirmação (<em>ACK</em>) em vez de detecção. Segundo, e mais grave, nem toda estação está ao alcance de rádio de todas as outras, o que cria dois problemas que o CSMA puro não resolve:</p>
+      <p>O <strong>problema do terminal escondido</strong>: A transmite para B; C está fora do alcance de A, então ao escutar o meio acha que está livre e também transmite para B, destruindo o quadro de A em B. O <strong>problema do terminal exposto</strong>: B transmite para A; C escuta a portadora de B e adia desnecessariamente uma transmissão para D que não causaria interferência no destino. O problema é que o CSMA testa atividade <em>perto do transmissor</em>, quando o que importa é a ausência de interferência <em>perto do receptor</em>.</p>
+      <p>O protocolo <strong>MACA</strong> (Multiple Access with Collision Avoidance, Karn 1990) ataca isso com uma troca curta antes dos dados: o emissor envia um <strong>RTS</strong> (Request To Send, 30 bytes, contendo o tamanho do quadro de dados) e o receptor responde com um <strong>CTS</strong> (Clear To Send, também com o tamanho). Toda estação que ouve o RTS fica em silêncio o tempo suficiente para o CTS voltar; toda estação que ouve o CTS fica em silêncio durante os dados. Assim, é a vizinhança do <em>receptor</em> (via CTS) que é silenciada, resolvendo o terminal escondido, enquanto estações que só ouvem o RTS (como C no terminal exposto) ficam livres. Colisões de RTS ainda podem ocorrer e são tratadas com espera aleatória. Esse mecanismo é a base do CSMA/CA do 802.11 (Seção 4.4).</p>
+
+      <div class="widget" data-hidden>
+        <h4>Problema do terminal escondido / exposto e o RTS/CTS</h4>
+        <p>Quatro estações em linha (A · B · C · D). O alcance de rádio cobre apenas os vizinhos imediatos. Alterne entre os cenários para ver por que o CSMA falha e como o RTS/CTS ajuda.</p>
+        <div class="tab-buttons" style="display:flex;gap:.5rem;flex-wrap:wrap;">
+          <button data-scn="hidden" class="active">Terminal escondido</button>
+          <button data-scn="exposed">Terminal exposto</button>
+          <button data-scn="rtscts">Com RTS/CTS</button>
+        </div>
+        <canvas width="600" height="200" style="width:100%;margin-top:1rem;background:#11181f;border-radius:6px;"></canvas>
+        <p class="hd-explain" style="margin-top:.5rem;"></p>
+      </div>
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §4.2 (pp. 261–280).</p>
+    </section>
+    <section class="content-section">
+      <h2>4.3 Ethernet</h2>
+      <p>A <strong>Ethernet</strong> é, de longe, o tipo de LAN cabeada mais difundido do mundo. Nasceu em 1976 com Bob Metcalfe e David Boggs no Xerox PARC, rodando a 3 Mbps sobre um único cabo coaxial grosso ao qual todas as máquinas se conectavam — o nome homenageia o <em>luminiferous ether</em>, o meio etéreo que se imaginava preencher o espaço. O sucesso levou DEC, Intel e Xerox a definirem o <strong>padrão DIX</strong> (10 Mbps, 1978), que com pequenos ajustes virou o padrão IEEE <strong>802.3</strong> em 1983.</p>
+
+      <h3>4.3.1–4.3.2 Ethernet clássica: camada física e MAC</h3>
+      <p>Na Ethernet clássica, um único cabo longo serpenteava pelo prédio e todas as estações se ligavam a ele. A primeira variedade, a <strong>thick Ethernet</strong> (cabo amarelo grosso, com marcas a cada 2,5 m), foi sucedida pela <strong>thin Ethernet</strong>, mais barata, com conectores BNC, porém limitada a 185 m e 30 máquinas por segmento. Para estender a rede usavam-se <strong>repetidores</strong> (regeneram o sinal nos dois sentidos); nenhum par de transceptores podia estar a mais de 2,5 km nem atravessar mais de quatro repetidores. Os dados eram enviados com codificação <strong>Manchester</strong>.</p>
+      <p>O quadro Ethernet começa com um <em>preâmbulo</em> de 8 bytes (padrão 10101010, cujo último byte termina em 11 e marca o <em>Start of Frame</em>) que sincroniza o relógio do receptor. Seguem o endereço de <strong>destino</strong> e o de <strong>origem</strong>, ambos de 6 bytes (48 bits). O primeiro bit do destino distingue endereços comuns (0) de <strong>grupo</strong> (1, usado em <em>multicast</em>); o endereço com todos os bits 1 é o <em>broadcast</em>. Os 3 primeiros bytes do endereço formam o <strong>OUI</strong> (Organizationally Unique Identifier), atribuído pelo IEEE a cada fabricante, garantindo unicidade global. O campo seguinte é <em>Type</em> (DIX, identifica o protocolo de rede transportado, p.ex. 0x0800 = IPv4) ou <em>Length</em> (802.3); valores ≤ 1500 são comprimento, ≥ 0x600 são tipo. Vêm então os <strong>dados</strong> (até 1500 bytes), um campo <em>Pad</em> que garante o tamanho mínimo, e o <strong>checksum</strong> (CRC de 32 bits) ao final.</p>
+      <p>Há um tamanho <strong>mínimo</strong> de quadro de <strong>64 bytes</strong> (do destino ao checksum). A razão não é só distinguir quadros válidos de lixo deixado por colisões: é garantir que a estação <em>ainda esteja transmitindo</em> quando uma eventual colisão no extremo oposto voltar até ela. Como vimos em 4.2, a detecção de colisão pode levar até <strong>2τ</strong>; para uma LAN de 10 Mbps, 2500 m e quatro repetidores, isso dá ~50 µs, ou seja, 500 bits — arredondados para 512 bits = 64 bytes. Se o quadro fosse mais curto, a transmissão terminaria antes da colisão retornar e a estação concluiria, erroneamente, que houve sucesso.</p>
+
+      <h3>4.3.3 CSMA/CD e o desempenho da Ethernet clássica</h3>
+      <p>A Ethernet clássica usa o algoritmo <strong>CSMA/CD 1-persistente</strong>: a estação escuta o meio, transmite assim que ele fica livre, monitora durante a transmissão e, ao detectar colisão, aborta com um <em>jam</em> curto e retransmite após um intervalo aleatório. Esse intervalo segue o <strong>backoff exponencial binário</strong>: após a <em>i</em>-ésima colisão, sorteia-se um número de <em>slots</em> (de 512 bits = 51,2 µs cada) no intervalo [0, 2<sup>i</sup>−1]. A janela <strong>dobra</strong> a cada colisão até travar em 1023 slots (após 10 colisões) e, após 16 colisões, o controlador desiste e reporta falha. Esse crescimento adapta dinamicamente a espera ao número de estações disputando: pouca espera com poucas estações, espera maior quando muitas colidem.</p>
+      <p>Sob carga pesada com <em>k</em> estações sempre prontas, a probabilidade de uma estação capturar o canal em um slot é <code>A = kp(1−p)<sup>k−1</sup></code>, maximizada em <em>p</em> = 1/<em>k</em>. A eficiência do canal vale <code>1 / (1 + 2BLe/cF)</code>, onde <em>B</em> é a banda, <em>L</em> o comprimento do cabo, <em>c</em> a velocidade de propagação e <em>F</em> o tamanho do quadro. Quanto maior o produto <em>banda × distância</em> ou menor o quadro, pior a eficiência — por isso quadros de 64 bytes são ineficientes, mas quadros de 1024 bytes chegam a 85% de eficiência, muito acima dos 37% do ALOHA slotted.</p>
+
+      <h3>4.3.4 Ethernet comutada</h3>
+      <p>A arquitetura de cabo único foi abandonada por causa da dificuldade de localizar rompimentos e maus contatos. Surgiu primeiro o <strong>hub</strong>: cada estação tem um cabo dedicado até um ponto central que liga todos os fios eletricamente, como se estivessem soldados. Reaproveitou-se a fiação de par trançado telefônico já presente nos prédios (até 100 m, ou 200 m com Cat 5). Mas o hub <strong>não aumenta a capacidade</strong>: todas as estações continuam no mesmo <strong>domínio de colisão</strong> e dividem a banda fixa via CSMA/CD.</p>
+      <p>A solução é o <strong>switch</strong>: por fora parece um hub, mas internamente só encaminha cada quadro para a porta de destino, examinando os endereços Ethernet. O backplane interno opera a muitos Gbps. Cada porta é seu <strong>próprio domínio de colisão independente</strong>; em modo <em>full-duplex</em>, estação e porta transmitem ao mesmo tempo sem colisões — o CSMA/CD deixa de ser necessário. O switch melhora o desempenho de duas formas: elimina colisões e permite múltiplos quadros simultâneos entre pares de estações distintos, aumentando a vazão total em até uma ordem de grandeza. Tem ainda benefício de segurança: ao contrário do hub (em que toda estação em <em>modo promíscuo</em> vê todo o tráfego), o switch entrega o quadro só à porta de destino.</p>
+
+      <h3>4.3.5–4.3.7 Fast, Gigabit e 10-Gigabit Ethernet</h3>
+      <p>Em 1995, o IEEE padronizou a <strong>Fast Ethernet</strong> (802.3u), mantendo formatos de quadro e regras, apenas reduzindo o <em>bit time</em> de 100 ns para 10 ns — 100 Mbps. Toda Fast Ethernet usa hubs/switches com par trançado: 100Base-T4 (Cat 3, codificação ternária), 100Base-TX (Cat 5, codificação <strong>4B/5B</strong> a 125 MHz, full-duplex, dominante) e 100Base-FX (fibra, até 2 km). Surgiu também a <strong>autonegociação</strong> de velocidade e duplexidade (10/100, half/full).</p>
+      <p>A <strong>Gigabit Ethernet</strong> (802.3ab, 1999) mantém o formato de quadro e o endereçamento de 48 bits, mas todas as configurações usam enlaces ponto a ponto. No modo <em>full-duplex</em> (com switch central) não há contenção e o CSMA/CD é dispensado. No modo <em>half-duplex</em> (com hub) há colisões: como um quadro de 64 bytes a 1 Gbps termina rápido demais, foram adicionados a <strong>extensão de portadora</strong> (preenche o quadro até 512 bytes) e o <strong>frame bursting</strong> (concatena vários quadros numa transmissão). Versões: 1000Base-SX/LX (fibra), 1000Base-CX (STP) e 1000Base-T (Cat 5, codificação 8B/10B). Gigabit Ethernet também introduziu <strong>controle de fluxo</strong> via quadros PAUSE (tipo 0x8808) e os <strong>jumbo frames</strong> (até 9 KB, extensão proprietária).</p>
+      <p>A <strong>10-Gigabit Ethernet</strong> (a partir de 2002) opera apenas em <em>full-duplex</em> — o CSMA/CD desapareceu de vez — e usa codificação <strong>64B/66B</strong>, de menor sobrecarga. Versões em fibra (10GBase-SR/LR/ER, de 300 m a 40 km) e cobre (10GBase-CX4, 10GBase-T sobre Cat 6a até 100 m). É usada em data centers, troncos de longa distância e MANs. O IEEE já avançou para padrões de 40 e 100 Gbps. A grande lição da longevidade da Ethernet é o <strong>KISS</strong> (Keep It Simple, Stupid): simples, barata, fácil de manter e perfeitamente compatível com o TCP/IP — também não orientado a conexão.</p>
+
+      <div class="widget" data-ethernet>
+        <h4>Explorador do quadro Ethernet (DIX / 802.3)</h4>
+        <p>Clique em cada campo do quadro para ver sua função e tamanho. Os tamanhos estão em bytes.</p>
+        <div class="eth-frame" style="display:flex;flex-wrap:wrap;gap:2px;margin-top:.5rem;"></div>
+        <div class="eth-detail" style="margin-top:1rem;padding:.85rem;background:var(--surface-2);border-radius:6px;min-height:3rem;">Selecione um campo acima.</div>
+      </div>
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §4.3 (pp. 281–299).</p>
+    </section>
+
+    <section class="content-section">
+      <h2>4.4 LANs sem fio (802.11)</h2>
+      <p>As LANs sem fio estão por toda parte — casas, escritórios, cafés, aeroportos. O padrão dominante é o <strong>802.11</strong> (Wi-Fi). Opera em dois modos: <strong>infraestrutura</strong>, em que cada cliente se associa a um <strong>AP</strong> (Access Point) que o conecta à rede cabeada (vários APs ligados por um <em>distribution system</em> formam uma rede 802.11 estendida); e <strong>ad hoc</strong>, em que os computadores conversam diretamente, sem AP. Como na pilha 802 geral, a camada de enlace divide-se em subcamada <strong>MAC</strong> (decide quem usa o canal) e <strong>LLC</strong> (Logical Link Control, identifica o protocolo superior, p.ex. IP).</p>
+
+      <h3>4.4.1–4.4.2 Camada física e técnicas de transmissão</h3>
+      <p>O 802.11 evoluiu muito desde 1997. As técnicas antigas (infravermelho e salto de frequência) caíram em desuso. As atuais usam rádios de curto alcance nas bandas <strong>ISM</strong> não licenciadas de 2,4 GHz e 5 GHz (compartilhadas com fornos de micro-ondas, telefones sem fio etc.). Os principais padrões físicos: <strong>802.11b</strong> (espalhamento de espectro com sequência de Barker e CCK, até 11 Mbps, 2,4 GHz, maior alcance); <strong>802.11a</strong> (OFDM, 5 GHz, até 54 Mbps); <strong>802.11g</strong> (OFDM a 2,4 GHz, compatível com o b, até 54 Mbps); e <strong>802.11n</strong> (2009, OFDM + canais mais largos + <strong>MIMO</strong> com várias antenas, até 600 Mbps). Todos os métodos suportam <strong>adaptação de taxa</strong>: quando o sinal enfraquece, usa-se uma modulação mais robusta e lenta.</p>
+
+      <h3>4.4.3 Subcamada MAC: CSMA/CA</h3>
+      <p>O MAC do 802.11 difere do da Ethernet por dois motivos fundamentais. Primeiro, rádios são quase sempre <strong>half-duplex</strong>: o sinal recebido pode ser um milhão de vezes mais fraco que o transmitido, então a estação <strong>não detecta colisões</strong> enquanto transmite — a detecção da Ethernet não funciona. Segundo, nem toda estação está ao alcance de todas as outras, o que gera os problemas do <strong>terminal escondido</strong> e do <strong>terminal exposto</strong> (vistos em 4.2).</p>
+      <p>A resposta é o <strong>CSMA/CA</strong> (CSMA with Collision Avoidance): em vez de detectar colisões, evita-as e usa <strong>confirmações (ACK)</strong> para inferir sucesso. A estação que quer transmitir começa com um <em>backoff</em> aleatório (slots no intervalo 0 a ~15 na PHY OFDM), faz a contagem regressiva enquanto o canal está ocioso (pausando quando ocupado) e transmite ao chegar a zero. A ausência de ACK indica erro, e o emissor dobra a janela de backoff e tenta de novo, em backoff exponencial como na Ethernet. Esse modo, sem controle central, chama-se <strong>DCF</strong> (Distributed Coordination Function); há um modo opcional com o AP no comando, o <strong>PCF</strong>, raramente usado.</p>
+      <p>O 802.11 combina <strong>sensoriamento físico</strong> (verificar se há sinal no meio) com <strong>sensoriamento virtual</strong> via <strong>NAV</strong> (Network Allocation Vector): cada quadro carrega um campo <em>Duration</em> dizendo por quanto tempo a sequência ocupará o canal; quem ouve atualiza seu NAV e se cala por esse período. Opcionalmente, o mecanismo <strong>RTS/CTS</strong> usa o NAV para evitar terminais escondidos: o emissor manda um <strong>RTS</strong>, o receptor responde com <strong>CTS</strong>, e quem ouve qualquer dos dois fica em silêncio. Na prática o RTS/CTS é pouco usado (não ajuda com quadros curtos nem com o AP, e só resolve terminais escondidos, não expostos). Outros mecanismos completam o protocolo: <strong>fragmentação</strong> (quebrar quadros para aumentar a chance de sucesso em meio ruidoso), <strong>economia de energia</strong> (quadros <em>beacon</em> periódicos, <em>power-save mode</em>, APSD) e <strong>qualidade de serviço</strong> via espaçamentos entre quadros de prioridades diferentes (SIFS &lt; AIFS₁ &lt; DIFS &lt; AIFS₄ &lt; EIFS) e <strong>TXOP</strong> (transmission opportunity), que dá a cada estação tempo de antena igual em vez de número de quadros igual, evitando a <em>anomalia de taxa</em>.</p>
+
+      <h3>4.4.4 Estrutura do quadro e serviços</h3>
+      <p>O 802.11 define três classes de quadro: <strong>dados</strong>, <strong>controle</strong> e <strong>gerência</strong>. O quadro de dados começa com <em>Frame control</em> (2 bytes, 11 subcampos: versão, tipo, subtipo, bits <em>To DS</em>/<em>From DS</em>, <em>More fragments</em>, <em>Retry</em>, <em>Power management</em>, <em>More data</em>, <em>Protected Frame</em>, <em>Order</em>), seguido de <em>Duration</em> (2 bytes, para o NAV), <strong>três endereços</strong> de 6 bytes (destino, transmissor e o terceiro endereço, que identifica o ponto remoto na rede cabeada — necessário porque o AP é apenas um relé), <em>Sequence</em> (2 bytes; 4 bits de fragmento + 12 de sequência, para detectar duplicatas), os <strong>dados</strong> (0–2312 bytes, iniciados pelo cabeçalho LLC) e o <em>Frame check sequence</em> (CRC de 32 bits). Quadros de controle (ACK, RTS, CTS) são curtos e podem ter um só endereço.</p>
+      <p>Os <strong>serviços</strong> do 802.11 incluem: <strong>associação</strong> e <strong>reassociação</strong> (vincular-se a um AP e trocar de AP, como o <em>handover</em> celular), <strong>desassociação</strong>, <strong>autenticação</strong> (recomenda-se <strong>WPA2</strong>, baseado no 802.11i com AES; o antigo <strong>WEP</strong> é inseguro e quebrável), <strong>distribuição</strong> e <strong>integração</strong> (rotear quadros dentro e fora da LAN), <strong>entrega de dados</strong> (apenas <em>best-effort</em>, sem garantia), <strong>privacidade</strong> (criptografia AES), <strong>escalonamento de QoS</strong>, e os serviços de <strong>controle de potência</strong> e <strong>seleção dinâmica de frequência</strong> (para respeitar limites regulatórios e evitar radares em 5 GHz).</p>
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §4.4 (pp. 299–312).</p>
+    </section>
+    <section class="content-section">
+      <h2>4.5 Wireless de banda larga (WiMAX)</h2>
+      <p>Deixando o ambiente interno das LANs, há muito interesse em resolver a <em>última milha</em> com banda larga sem fio — uma alternativa a puxar fibra ou coaxial até cada casa. Para isso o IEEE criou o padrão <strong>802.16</strong>, informalmente conhecido como <strong>WiMAX</strong> (Worldwide Interoperability for Microwave Access). A primeira versão (2001) oferecia enlaces fixos ponto a ponto com linha de visada; em 2003 passou a usar OFDM sem linha de visada (2–10 GHz), e em 2005 (802.16e) ganhou mobilidade em velocidades veiculares, mirando o acesso móvel de banda larga.</p>
+      <p>A arquitetura tem <strong>estações-base</strong> ligadas ao backbone da operadora, servindo dois tipos de estação: <strong>fixas</strong> (acesso residencial) e <strong>móveis</strong> (em movimento). A pilha 802.16 tem mais subcamadas que as demais 802: abaixo, a física (OFDM, em espectro licenciado, tipicamente ~2,5 GHz); acima, três subcamadas de enlace — <strong>segurança</strong> (criptografia AES/DES, autenticação mútua com RSA e certificados X.509, crucial numa rede pública externa), <strong>MAC comum</strong> (o coração do protocolo) e a <strong>convergência específica de serviço</strong> (faz o papel da LLC, mapeando o protocolo superior, p.ex. IP, para conexões).</p>
+      <p>O MAC do 802.16 é <strong>orientado a conexão</strong> e <strong>ponto-multiponto</strong>: uma estação-base controla totalmente múltiplas estações assinantes — design herdado dos modems a cabo. Diferentemente do CSMA/CA do 802.11, a estação-base <strong>agenda</strong> as transmissões de cada assinante, sem deixar nada ao acaso, evitando desperdício por colisões. Usa OFDMA (Orthogonal Frequency Division Multiple Access) para alocar subconjuntos de subportadoras a estações distintas, e TDD (duplexação por tempo) para o tráfego assimétrico típico da Internet. O quadro repetido no tempo começa com preâmbulo e mapas de <em>downlink</em>/<em>uplink</em> que dizem a cada estação quais subportadoras e instantes usar; um <em>burst</em> de <em>ranging</em> permite a novas estações ajustarem temporização e pedirem banda. São definidas quatro classes de serviço (taxa de bits constante, taxa variável em tempo real, taxa variável não tempo real e <em>best-effort</em>).</p>
+      <p>Comparado ao <strong>802.11</strong>, o WiMAX cobre distâncias dez vezes maiores, com estações-base mais potentes e antenas melhores, e oferece serviço gerenciado e confiável com QoS — ao custo de espectro licenciado e maior complexidade. Comparado ao <strong>celular 3G</strong> (baseado em CDMA, com voz como aplicação principal e dados adicionados depois), o WiMAX nasceu para transportar pacotes IP e usa OFDM+MIMO. Por isso se aproxima muito do <strong>4G/LTE</strong> (Long Term Evolution), também baseado em OFDM/MIMO com a voz como apenas mais uma aplicação — WiMAX e 4G acabaram em rota de colisão tecnológica.</p>
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §4.5 (pp. 312–320).</p>
+    </section>
+
+    <section class="content-section">
+      <h2>4.6 Bluetooth</h2>
+      <p>O <strong>Bluetooth</strong> nasceu em 1994 na Ericsson e foi padronizado por um SIG (Special Interest Group) formado em 1998 com IBM, Intel, Nokia e Toshiba, para conectar dispositivos por rádios de curto alcance, baixa potência e baixo custo — o nome homenageia Harald Blaatand, rei viking que unificou a Dinamarca. Hoje liga fones, teclados, mouses, relógios, players e celulares. Os protocolos permitem que os dispositivos se descubram e se conectem (ato chamado <strong>pareamento</strong>) e troquem dados com segurança.</p>
+      <p>A unidade básica é a <strong>piconet</strong>: um nó <strong>mestre</strong> e até <strong>sete escravos ativos</strong> num raio de 10 m (além de até 255 nós <em>parked</em> em baixo consumo). Várias piconets podem se interligar por um nó-ponte, formando uma <strong>scatternet</strong>. O design mestre/escravo visava chips abaixo de US$5: os escravos são simples e só fazem o que o mestre manda. No fundo, a piconet é um sistema TDM centralizado — o mestre controla o relógio e decide qual dispositivo fala em cada <em>slot</em>; não há comunicação direta entre escravos.</p>
+      <p>Em vez de só oferecer canais, o SIG especifica aplicações concretas chamadas <strong>perfis</strong> (cerca de 25): intercom, headset e mãos-livres (áudio/voz), streaming de áudio/vídeo, dispositivo de interface humana (teclados, mouses), rede de área pessoal (PAN, acesso ad hoc ou via AP 802.11), <em>dial-up networking</em> (a motivação original) e sincronização. O <strong>Generic Access Profile</strong> é a base sobre a qual os demais se constroem. A pilha de protocolos tem: a camada de <strong>rádio</strong> (banda ISM de 2,4 GHz, 79 canais de 1 MHz, com <strong>salto de frequência adaptativo</strong> — até 1600 saltos/s — para coexistir com o 802.11); o <strong>link control/baseband</strong> (análogo ao MAC, organiza os <em>slots</em> de 625 µs em quadros de 1, 3 ou 5 slots); o <strong>link manager</strong> (estabelece <em>links</em>, faz pareamento, gerência de energia e criptografia); e o <strong>L2CAP</strong> (Logical Link Control Adaptation Protocol, fragmenta/remonta mensagens de até 64 KB, multiplexa fontes e cuida de controle de erro e QoS).</p>
+      <p>O <strong>pareamento</strong> antigo exigia que ambos os dispositivos fossem configurados com o mesmo <strong>PIN</strong> de quatro dígitos — mas como os usuários deixavam "0000" ou "1234", a segurança era frágil; o <em>secure simple pairing</em> moderno usa uma <em>passkey</em> mais longa, gerada pelo aparelho, que o usuário confirma. Dois tipos de <em>link</em> carregam dados: o <strong>SCO</strong> (Synchronous Connection Oriented), com slot fixo, para tempo real como voz (sem retransmissão, usa correção de erro à frente — um canal PCM de 64 kbps); e o <strong>ACL</strong> (Asynchronous ConnectionLess), <em>best-effort</em>, para dados comutados por pacotes. O <strong>quadro</strong> começa com um <em>access code</em> (72 bits, identifica o mestre), seguido de um cabeçalho de 54 bits (18 bits de informação — endereço, tipo, <em>flow</em>, <em>ACK</em>, <em>sequence</em> de 1 bit por ser stop-and-wait, checksum — repetidos três vezes para robustez por votação majoritária) e os dados (até 2744 bits num quadro de 5 slots).</p>
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §4.6 (pp. 320–327).</p>
+    </section>
+
+    <section class="content-section">
+      <h2>4.7 RFID</h2>
+      <p>O <strong>RFID</strong> (Radio Frequency IDentification) é uma categoria de "rede" de dispositivos sem fio de baixíssimo custo: etiquetas (<em>tags</em>) e leitores. A forma estudada é o <strong>EPC</strong> (Electronic Product Code), criado pelo Auto-ID Center do MIT em 1999 como substituto eletrônico do código de barras, legível a até 10 m mesmo sem visada direta. A EPCglobal (2003) comercializou a tecnologia, impulsionada em 2005 quando o Walmart exigiu etiquetas RFID dos 100 maiores fornecedores. Aqui descreve-se a segunda geração, o <strong>EPC Gen 2</strong>.</p>
+      <p>A arquitetura tem dois componentes: <strong>tags</strong> e <strong>leitores</strong>. As tags Gen 2 são pequenas e baratas, com um identificador EPC de 96 bits e um pouco de memória regravável (p.ex. para registrar o histórico de localização ao longo da cadeia de suprimentos). As tags <strong>passivas</strong> (Classe 1) <strong>não têm bateria</strong>: precisam colher energia do sinal de rádio do leitor para funcionar. Os <strong>leitores</strong> são a inteligência do sistema (análogos às estações-base/APs): têm fonte própria, várias antenas e controlam quando as tags falam.</p>
+      <p>Na camada física (banda UHF não licenciada, 902–928 MHz nos EUA, com salto de frequência), o enlace é <strong>half-duplex</strong> e usa modulação ASK. Há duas diferenças marcantes: o leitor está <strong>sempre transmitindo</strong> um sinal (mesmo quando é a tag que "fala", o leitor emite uma portadora fixa que a tag aproveita para se energizar); e a tag responde por <strong>backscatter</strong> — em vez de gerar sinal próprio, ela altera o quanto reflete ou absorve o sinal do leitor, como um radar refletindo num alvo. É um modo de baixíssima energia, mas faz com que as tags transmitam a taxas baixas e <strong>não consigam ouvir nem sentir</strong> as transmissões de outras tags.</p>
+      <p>Como o leitor não sabe quantas tags estão por perto e elas não se ouvem, a identificação é um problema de acesso múltiplo resolvido com <strong>ALOHA slotted</strong> adaptado (anticolisão). O leitor envia <em>Query</em> (slot 0) e <em>QRepeat</em> para avançar de slot, informando às tags a faixa de slots (parâmetro <em>Q</em>, intervalo 0 a 2<sup>Q</sup>−1) sobre a qual sortear sua resposta. Cada tag escolhe um slot aleatório; ao responder, manda primeiro um número aleatório curto de 16 bits (RN16) — se não houver colisão, o leitor confirma com <em>ACK</em> e só então a tag envia o EPC longo (assim colisões caem sobre mensagens curtas, não sobre o EPC caro). O leitor ajusta dinamicamente <em>Q</em> via <em>QAdjust</em> — análogo ao backoff exponencial binário — aumentando os slots se há muitas colisões e reduzindo se há muitos slots vazios. Tags já identificadas param de responder a novos <em>Query</em>, e o uso de até quatro <em>sessions</em> permite que leitores com cobertura sobreposta operem sem se atrapalhar.</p>
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §4.7 (pp. 327–332).</p>
+    </section>
+    <section class="content-section">
+      <h2>4.8 Comutação na Camada de Enlace</h2>
+      <p>Quando uma organização tem várias LANs e quer interligá-las numa rede maior, usa <strong>bridges</strong> (pontes). Os switches Ethernet vistos em 4.3 são o nome moderno das bridges — os termos são intercambiáveis. As bridges operam na <strong>camada de enlace</strong>: examinam os endereços MAC para decidir o encaminhamento, mas não olham o conteúdo (carga útil) dos quadros, podendo transportar IP, AppleTalk etc. Já os <em>roteadores</em> examinam os endereços de rede dentro dos pacotes.</p>
+
+      <h3>4.8.1 Usos das bridges</h3>
+      <p>Há três motivos para uma organização acabar com múltiplas LANs interligadas por bridges: <strong>autonomia</strong> (departamentos montam suas próprias LANs e depois precisam se comunicar), <strong>distância geográfica</strong> (prédios afastados, com os limites de comprimento de cabo exigindo partição da LAN) e <strong>carga</strong> (milhares de estações não cabem num único domínio de colisão; duas LANs separadas têm o dobro da capacidade de uma só). As bridges agem como portas corta-fogo: ao decidir o que encaminhar e o que não, impedem que um nó defeituoso, despejando lixo, derrube a rede inteira. Idealmente devem ser <strong>transparentes</strong>: bastaria plugá-las e tudo funcionaria, sem configuração manual.</p>
+
+      <h3>4.8.2 Bridges com aprendizagem</h3>
+      <p>A transparência é obtida com <strong>aprendizagem retroativa</strong> (<em>backward learning</em>). A bridge opera em modo promíscuo, vê todos os quadros e mantém uma tabela hash mapeando <em>endereço de origem → porta</em>. Ao chegar um quadro, ela aplica a regra: (1) se a porta de destino é a mesma da origem, <strong>descarta</strong> (já está do lado certo); (2) se são diferentes, <strong>encaminha</strong> para a porta de destino; (3) se o destino é desconhecido, faz <strong>flooding</strong> (envia por todas as portas exceto a de chegada). Com o tempo, a tabela se preenche e o flooding cessa. Cada entrada guarda um <em>timestamp</em>, atualizado a cada quadro daquela origem; um processo periódico remove entradas antigas (poucos minutos), adaptando-se a estações que mudam de lugar — sem intervenção manual. Como as bridges só olham o endereço de destino, podem começar a encaminhar antes de o quadro inteiro chegar (<strong>cut-through switching</strong>).</p>
+
+      <h3>4.8.3 Bridges com árvore de cobertura (spanning tree)</h3>
+      <p>Para aumentar a confiabilidade, usam-se <strong>enlaces redundantes</strong> entre bridges — mas isso cria <strong>laços</strong> na topologia, e um quadro de destino desconhecido sofre flooding que circula para sempre, multiplicando-se a cada volta. A solução é as bridges se comunicarem e sobreporem à topologia física uma <strong>árvore de cobertura</strong> (spanning tree): uma topologia fictícia, sem ciclos, que alcança todas as bridges. Como há exatamente um caminho entre cada par de estações, laços tornam-se impossíveis.</p>
+      <p>O algoritmo distribuído (inventado por <strong>Radia Perlman</strong> em 1985, padronizado como IEEE 802.1D): primeiro elege-se uma <strong>bridge raiz</strong> — a de <em>menor identificador</em> (baseado no endereço MAC, único globalmente). Depois constrói-se a árvore de caminhos mais curtos da raiz até cada bridge; empates são resolvidos pela bridge de menor identificador. As bridges desligam as portas que não fazem parte da árvore. O algoritmo continua rodando durante a operação normal para detectar mudanças de topologia (a revisão de 2001 acelerou a reconvergência).</p>
+
+      <h3>4.8.4 Repetidores, hubs, bridges, switches, roteadores e gateways</h3>
+      <p>Esses dispositivos diferem pela <strong>camada</strong> em que operam: <strong>repetidores</strong> e <strong>hubs</strong> são da camada física (lidam com bits/sinais elétricos, não entendem quadros; um hub junta linhas eletricamente, mantendo um único domínio de colisão); <strong>bridges</strong> e <strong>switches</strong> são da camada de enlace (olham o endereço MAC de 48 bits, isolam domínios de colisão por porta); <strong>roteadores</strong> são da camada de rede (removem o cabeçalho de enlace e roteiam pelo endereço IP de 32/128 bits, e são o meio certo para interligar tipos diferentes de rede); <strong>gateways de transporte</strong> ligam protocolos de transporte distintos (p.ex. TCP × SCTP); e <strong>gateways de aplicação</strong> traduzem o conteúdo (p.ex. e-mail ↔ SMS).</p>
+
+      <h3>4.8.5 VLANs (Redes Locais Virtuais)</h3>
+      <p>Historicamente, quem estava na mesma LAN dependia da geografia do cabeamento — a topologia física determinava a lógica. Isso traz problemas de <strong>segurança</strong> (RH e público na mesma LAN), <strong>carga</strong> (um departamento saturando o tráfego de outro) e <strong>tráfego de broadcast</strong> (cada broadcast consome capacidade de toda a LAN; uma placa defeituosa pode causar uma <em>broadcast storm</em> que paralisa todas as LANs interligadas). A <strong>VLAN</strong> (Virtual LAN), padronizada como IEEE 802.1Q, resolve isso recabeando o prédio <strong>por software</strong>: o administrador define quantas VLANs existem e quais máquinas pertencem a cada uma (informalmente nomeadas por cores, p.ex. VLAN cinza e branca). Switches cientes de VLAN usam tabelas de configuração dizendo quais VLANs são acessíveis por quais portas, e encaminham/flooding apenas pelas portas marcadas com a cor correta.</p>
+      <p>Para o switch saber a que VLAN um quadro pertence, o <strong>802.1Q</strong> alterou o cabeçalho Ethernet — feito raro e delicado, já que existiam centenas de milhões de placas. A chave foi perceber que os campos de VLAN só são usados pelas bridges, não pelas estações: a primeira bridge ciente de VLAN <em>adiciona</em> a etiqueta e a última a <em>remove</em>, de modo que placas legadas não precisam mudar. O novo formato insere um par de campos de 2 bytes: o <strong>VLAN protocol ID</strong> (sempre 0x8100, que por ser &gt; 1500 é lido como <em>tipo</em>) e um campo com o <strong>VLAN identifier</strong> (12 bits, a cor), um campo <em>Priority</em> de 3 bits (para QoS) e o bit <em>CFI</em>. O limite de tamanho do quadro subiu de 1518 para 1522 bytes. Curiosamente, a VLAN reintroduz algo parecido com uma <em>conexão</em>: cada quadro carrega um identificador usado como índice numa tabela, como nas redes orientadas a conexão.</p>
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §4.8 (pp. 332–349).</p>
+    </section>
+    <section class="conclusion">
+      <h2>Conclusão</h2>
+      <p>Quando muitas estações compartilham um único canal de difusão, a questão central é <strong>quem transmite a seguir</strong>. A alocação <strong>estática</strong> (FDM/TDM) é simples e eficiente para tráfego contínuo e poucos usuários, mas péssima para o tráfego intermitente típico de computadores — daí a necessidade de métodos dinâmicos.</p>
+      <p>O <strong>ALOHA</strong> (puro, S = G·e<sup>−2G</sup> ≈ 18%; slotted, S = G·e<sup>−G</sup> ≈ 37%) inaugurou a contenção e ainda vive em modems a cabo e RFID. Onde se pode <em>sentir a portadora</em>, o <strong>CSMA</strong> faz muito melhor, e o <strong>CSMA/CD</strong> da Ethernet aborta transmissões ao detectar colisão — exigindo quadro mínimo de 64 bytes para que a colisão seja detectada dentro de 2τ — com retransmissão via <strong>backoff exponencial binário</strong>. Protocolos sem colisão (bitmap, token, countdown binário) e de contenção limitada (varredura em árvore) completam o quadro. Em redes sem fio não se detecta colisão e surgem os terminais <strong>escondido</strong> e <strong>exposto</strong>; o <strong>CSMA/CA</strong> do 802.11 os mitiga com backoff prévio, ACKs e RTS/CTS.</p>
+      <p>A <strong>Ethernet</strong> domina as LANs cabeadas: da clássica em cabo coaxial com CSMA/CD aos switches full-duplex (um domínio de colisão por porta, sem colisões) e às velocidades de 100 Mbps a 100 Gbps, sempre mantendo o formato de quadro graças ao princípio KISS. O <strong>802.11</strong> domina as sem fio; <strong>WiMAX</strong> e o celular oferecem banda larga em áreas amplas com design centralizado e orientado a conexão; <strong>Bluetooth</strong> conecta periféricos em piconets; e o <strong>RFID</strong> identifica objetos com tags passivas e ALOHA slotted adaptado. Por fim, prédios cheios de LANs se interligam com <strong>bridges</strong> transparentes (aprendizagem retroativa + árvore de cobertura) e se organizam logicamente com <strong>VLANs</strong> (802.1Q).</p>
+    </section>
+    <section class="exercises">
+      <h2>Exercícios</h2>
+
+      <div class="quiz" data-quiz>
+        <p class="question">1. A vazão máxima do ALOHA puro é cerca de 18% (em G = 0,5) e a do slotted é cerca de 37% (em G = 1). Por que o slotted dobra a vazão?</p>
+        <ul class="options">
+          <li><button data-correct>Ao alinhar as transmissões ao início de slots, o período vulnerável cai de 2 para 1 tempo de quadro.</button></li>
+          <li><button>Porque o slotted usa detecção de portadora antes de transmitir.</button></li>
+          <li><button>Porque o slotted permite retransmissões sem espera aleatória.</button></li>
+          <li><button>Porque o slotted aumenta a potência do transmissor.</button></li>
+        </ul>
+        <div class="explanation">No ALOHA puro um quadro colide com qualquer outro que comece entre t₀ e t₀+2t (período vulnerável = 2t). Forçar o início no começo de um slot reduz esse período pela metade (apenas t), e a probabilidade de slot livre passa de e<sup>−2G</sup> para e<sup>−G</sup>, dobrando o máximo de 1/(2e) para 1/e.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">2. Por que a Ethernet clássica exige um tamanho mínimo de quadro de 64 bytes?</p>
+        <ul class="options">
+          <li><button data-correct>Para garantir que a estação ainda esteja transmitindo quando uma colisão no extremo oposto retornar, o que pode levar até 2τ.</button></li>
+          <li><button>Porque o CRC de 32 bits exige pelo menos 64 bytes de dados.</button></li>
+          <li><button>Para que o preâmbulo tenha tempo de sincronizar o relógio.</button></li>
+          <li><button>Por causa de uma exigência da codificação Manchester.</button></li>
+        </ul>
+        <div class="explanation">A detecção de colisão pode demorar até 2τ (ida e volta entre as estações mais distantes). Se o quadro fosse curto demais, a transmissão terminaria antes da colisão voltar e a estação concluiria, erroneamente, que houve sucesso. Para a LAN de 10 Mbps, 2500 m e 4 repetidores, 2τ ≈ 51,2 µs = 512 bits = 64 bytes.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">3. Explique como o backoff exponencial binário se adapta dinamicamente ao número de estações em disputa.</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">Após a i-ésima colisão, a estação sorteia o número de slots de espera no intervalo [0, 2<sup>i</sup>−1], dobrando a janela a cada colisão (até travar em 1023 slots e desistir após 16). Com poucas estações, a janela pequena dá baixo atraso; quando muitas colidem, a janela cresce e espalha as retransmissões, reduzindo a probabilidade de novas colisões. Assim o algoritmo equilibra baixo atraso (carga leve) e estabilidade (carga pesada) sem conhecer o número exato de estações.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">4. No problema do terminal escondido, A transmite para B e C (fora do alcance de A) também transmite para B, colidindo. Por que o CSMA puro não resolve isso?</p>
+        <ul class="options">
+          <li><button data-correct>O CSMA testa a atividade perto do transmissor, mas o que importa é a ausência de interferência perto do receptor.</button></li>
+          <li><button>Porque o CSMA não usa confirmações.</button></li>
+          <li><button>Porque o CSMA exige slots de tempo sincronizados.</button></li>
+          <li><button>Porque C tem potência maior que A.</button></li>
+        </ul>
+        <div class="explanation">C não ouve A, então o sensoriamento de portadora de C indica canal livre — mas a transmissão de C destrói o quadro de A no receptor B. O CSMA verifica o meio na vizinhança do transmissor, quando o critério correto é não haver interferência na vizinhança do receptor. O RTS/CTS resolve silenciando a vizinhança do receptor via CTS.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">5. Qual a diferença entre o problema do terminal exposto e o do escondido, e por que o RTS/CTS do 802.11 só ajuda com um deles?</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer"><strong>Escondido:</strong> dois transmissores que não se ouvem colidem no receptor comum (perda de quadros). <strong>Exposto:</strong> uma estação adia desnecessariamente porque ouve um transmissor vizinho, embora sua transmissão não causaria interferência no destino pretendido (desperdício de oportunidade). No 802.11, todos que ouvem o RTS <em>ou</em> o CTS ficam em silêncio até o ACK — diferente do MACA original, que só silenciava com base no CTS. Por isso o RTS/CTS do 802.11 ajuda com terminais escondidos, mas não resolve os expostos (e na prática é pouco usado).</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">6. Comparada a um hub, qual é a principal vantagem de um switch Ethernet quanto a domínios de colisão?</p>
+        <ul class="options">
+          <li><button data-correct>Cada porta do switch é um domínio de colisão independente; em full-duplex não há colisões e o CSMA/CD é dispensado.</button></li>
+          <li><button>O switch coloca todas as portas no mesmo domínio de colisão, simplificando o CSMA/CD.</button></li>
+          <li><button>O switch elimina a necessidade de endereços MAC.</button></li>
+          <li><button>O switch aumenta o tamanho máximo do quadro.</button></li>
+        </ul>
+        <div class="explanation">No hub todas as estações compartilham um único domínio de colisão e dividem a banda fixa via CSMA/CD. No switch, cada porta é seu próprio domínio; com enlaces full-duplex, estação e porta transmitem simultaneamente sem colisão, e múltiplos pares trocam quadros em paralelo, multiplicando a vazão.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">7. Qual é o propósito do algoritmo de árvore de cobertura (spanning tree) em bridges?</p>
+        <ul class="options">
+          <li><button data-correct>Sobrepor à topologia física, possivelmente com laços, uma topologia lógica sem ciclos, para evitar que quadros em flooding circulem indefinidamente.</button></li>
+          <li><button>Acelerar a aprendizagem retroativa dos endereços MAC.</button></li>
+          <li><button>Criptografar os quadros entre bridges.</button></li>
+          <li><button>Atribuir VLANs automaticamente às portas.</button></li>
+        </ul>
+        <div class="explanation">Enlaces redundantes aumentam a confiabilidade, mas criam laços; um quadro de destino desconhecido sofreria flooding eterno. A spanning tree (802.1D, de Radia Perlman) elege uma bridge raiz pelo menor ID e desliga as portas fora da árvore de caminhos mais curtos, garantindo um único caminho entre cada par de estações.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">8. Quais problemas as VLANs (802.1Q) resolvem ao desacoplar a topologia lógica da física?</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">Segurança (separar logicamente grupos como RH e máquinas de uso público mesmo no mesmo cabeamento), carga (impedir que um departamento sature o tráfego de outro), e tráfego de broadcast / broadcast storms (limitar o escopo dos broadcasts, já que cada um consome a capacidade de toda a LAN). O 802.1Q insere uma etiqueta de 4 bytes no quadro Ethernet (VLAN protocol ID 0x8100, VLAN identifier de 12 bits, Priority de 3 bits e bit CFI); a primeira bridge ciente de VLAN adiciona a etiqueta e a última a remove, preservando compatibilidade com placas legadas.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">9. Por que o 802.11 usa CSMA/CA (com confirmações) em vez do CSMA/CD da Ethernet?</p>
+        <ul class="options">
+          <li><button data-correct>Rádios são quase sempre half-duplex e o sinal recebido é muito mais fraco que o transmitido, então a estação não consegue detectar colisões enquanto transmite.</button></li>
+          <li><button>Porque o 802.11 não tem endereços MAC.</button></li>
+          <li><button>Porque a banda de 2,4 GHz proíbe a detecção de colisão.</button></li>
+          <li><button>Porque o CSMA/CD só funciona com fibra óptica.</button></li>
+        </ul>
+        <div class="explanation">No rádio, o sinal transmitido pode ser milhões de vezes mais forte que o recebido, impossibilitando ouvir uma colisão enquanto se transmite. Por isso o 802.11 evita colisões (backoff prévio) e infere sucesso por meio de ACKs, dobrando a janela de backoff quando o ACK não chega.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">10. Por que a alocação estática (FDM/TDM) é uma má escolha para o tráfego de computadores, mesmo sendo ótima para troncos telefônicos?</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">O tráfego de computadores é intermitente (<em>bursty</em>), com picos da ordem de 1000:1 sobre a média. Com FDM/TDM, a fatia de um usuário em silêncio fica ociosa e ninguém mais a usa. Pela teoria de filas, dividir um canal de capacidade C em N subcanais piora o atraso médio por um fator N (T<sub>N</sub> = N·T) — uma fila única alimentando uma estação rápida é sempre melhor. Tráfego telefônico, por ser contínuo e previsível, casa bem com fatias fixas; tráfego de dados não.</div>
+      </div>
+    </section>
+    <section class="bibliography">
+      <h2>Bibliografia</h2>
+      <ul>
+        <li>TANENBAUM, A. S.; WETHERALL, D. J. <em>Computer Networks</em>. 5ª ed. Boston: Pearson, 2011. Capítulo 4 — The Medium Access Control Sublayer (pp. 257–354).</li>
+        <li>KUROSE, J. F.; ROSS, K. W. <em>Computer Networking: A Top-Down Approach</em>. 7ª ed. Pearson, 2017. Capítulo 6 — The Link Layer and LANs (acesso múltiplo, Ethernet, switches, 802.11).</li>
+        <li>IEEE 802.3 — Standard for Ethernet. IEEE Standards Association. Disponível em: <a href="https://standards.ieee.org/standard/802_3-2018.html">https://standards.ieee.org/standard/802_3-2018.html</a>.</li>
+        <li>IEEE 802.11 — Wireless LAN Medium Access Control (MAC) and Physical Layer (PHY) Specifications. Disponível em: <a href="https://standards.ieee.org/standard/802_11-2020.html">https://standards.ieee.org/standard/802_11-2020.html</a>.</li>
+        <li>IEEE 802.1Q — Bridges and Bridged Networks (VLANs). Disponível em: <a href="https://standards.ieee.org/standard/802_1Q-2018.html">https://standards.ieee.org/standard/802_1Q-2018.html</a>.</li>
+        <li>Cloudflare Learning Center — What is Ethernet? / What is a network switch? Disponível em: <a href="https://www.cloudflare.com/learning/network-layer/what-is-a-network-switch/">https://www.cloudflare.com/learning/network-layer/what-is-a-network-switch/</a>.</li>
+        <li>ABRAMSON, N. The ALOHA System — Another Alternative for Computer Communications. <em>AFIPS Conference Proceedings</em>, vol. 37, 1970.</li>
+      </ul>
+    </section>
+    <nav class="chapter-nav">
+      <a href="cap3.html">← Capítulo anterior</a>
+      <a href="cap5.html">Próximo capítulo →</a>
+    </nav>
+  </main>
+  <script>
+  // ---- Widget: vazão do ALOHA (puro vs slotted) ----
+  (function () {
+    const w = document.querySelector('[data-aloha]');
+    if (!w) return;
+    const cv = w.querySelector('canvas');
+    const ctx = cv.getContext('2d');
+    const slider = w.querySelector('.g-slider');
+    const gOut = w.querySelector('.g-out');
+    const pureOut = w.querySelector('.pure-out');
+    const slotOut = w.querySelector('.slot-out');
+    const W = cv.width, H = cv.height, padL = 46, padB = 28, padT = 14, padR = 14;
+    const Gmax = 3, Smax = 0.4;
+    const sx = g => padL + (g / Gmax) * (W - padL - padR);
+    const sy = s => H - padB - (s / Smax) * (H - padT - padB);
+    const pure = g => g * Math.exp(-2 * g);
+    const slot = g => g * Math.exp(-g);
+
+    function curve(fn, color) {
+      ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+      for (let i = 0; i <= 300; i++) {
+        const g = (i / 300) * Gmax;
+        const x = sx(g), y = sy(fn(g));
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    function draw(g) {
+      ctx.clearRect(0, 0, W, H);
+      // axes
+      ctx.strokeStyle = '#3a4650'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(padL, padT); ctx.lineTo(padL, H - padB); ctx.lineTo(W - padR, H - padB); ctx.stroke();
+      ctx.fillStyle = '#9aa5ad'; ctx.font = '11px sans-serif';
+      for (let gg = 0; gg <= Gmax; gg++) { ctx.fillText(gg.toFixed(0), sx(gg) - 3, H - padB + 14); }
+      [0, 0.1, 0.2, 0.3, 0.4].forEach(s => ctx.fillText(s.toFixed(1), 8, sy(s) + 3));
+      ctx.fillText('G (carga oferecida)', W / 2 - 40, H - 4);
+      ctx.save(); ctx.translate(12, H / 2 + 30); ctx.rotate(-Math.PI / 2); ctx.fillText('S (vazão)', 0, 0); ctx.restore();
+      curve(pure, '#e0a458');
+      curve(slot, '#4fb3a9');
+      // markers at g
+      ctx.fillStyle = '#e0a458'; ctx.beginPath(); ctx.arc(sx(g), sy(pure(g)), 4, 0, 7); ctx.fill();
+      ctx.fillStyle = '#4fb3a9'; ctx.beginPath(); ctx.arc(sx(g), sy(slot(g)), 4, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#556'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(sx(g), padT); ctx.lineTo(sx(g), H - padB); ctx.stroke(); ctx.setLineDash([]);
+      // legend
+      ctx.fillStyle = '#e0a458'; ctx.fillText('— ALOHA puro: S = G·e^(−2G)', W - 230, padT + 10);
+      ctx.fillStyle = '#4fb3a9'; ctx.fillText('— ALOHA slotted: S = G·e^(−G)', W - 230, padT + 26);
+    }
+    function update() {
+      const g = parseFloat(slider.value);
+      gOut.textContent = g.toFixed(2);
+      pureOut.textContent = pure(g).toFixed(3);
+      slotOut.textContent = slot(g).toFixed(3);
+      draw(g);
+    }
+    slider.addEventListener('input', update);
+    update();
+  })();
+
+  // ---- Widget: simulador CSMA/CD (backoff exponencial binário) ----
+  (function () {
+    const w = document.querySelector('[data-csmacd]');
+    if (!w) return;
+    const btn = w.querySelector('.run-btn');
+    const out = w.querySelector('.cd-timeline');
+
+    function simulate() {
+      out.innerHTML = '';
+      let collision = 0;
+      const maxCollisions = 16;
+      while (collision < maxCollisions) {
+        const k = Math.min(collision + 1, 10); // window exponent capped at 10
+        const window = Math.pow(2, k) - 1; // [0, 2^k - 1]
+        const a = Math.floor(Math.random() * (window + 1));
+        const b = Math.floor(Math.random() * (window + 1));
+        const row = document.createElement('div');
+        row.style.cssText = 'margin:.5rem 0;padding:.6rem;background:var(--surface-2);border-radius:6px;font-size:.9rem;';
+        const cap = Math.min(window, 1023);
+        let html = '<strong>Colisão nº ' + (collision + 1) + '</strong> — janela de contenção [0, ' + cap + ']<br>';
+        html += slotBar('Estação A', a, cap, '#e0a458');
+        html += slotBar('Estação B', b, cap, '#4fb3a9');
+        if (a !== b) {
+          const winner = a < b ? 'A' : 'B';
+          html += '<div style="margin-top:.4rem;color:var(--correct);">✓ Slots diferentes (A=' + a + ', B=' + b + '). A estação ' + winner + ' (menor slot) transmite primeiro e ganha o canal.</div>';
+          row.innerHTML = html; out.appendChild(row);
+          return;
+        } else {
+          html += '<div style="margin-top:.4rem;color:var(--wrong);">✗ Mesmo slot (' + a + '). Nova colisão — a janela dobra.</div>';
+        }
+        row.innerHTML = html; out.appendChild(row);
+        collision++;
+      }
+      const fail = document.createElement('div');
+      fail.style.cssText = 'margin-top:.5rem;color:var(--wrong);font-weight:bold;';
+      fail.textContent = '16 colisões — o controlador desiste e reporta falha.';
+      out.appendChild(fail);
+    }
+    function slotBar(label, pick, cap, color) {
+      const n = Math.min(cap + 1, 16);
+      let bar = '<div style="display:flex;align-items:center;gap:.4rem;margin-top:.25rem;"><span style="width:70px;color:var(--muted);">' + label + '</span>';
+      for (let i = 0; i < n; i++) {
+        const sel = i === pick;
+        bar += '<span style="width:16px;height:16px;border-radius:3px;display:inline-block;background:' + (sel ? color : '#1a2128') + ';border:1px solid ' + (sel ? color : '#2e3942') + ';"></span>';
+      }
+      if (cap + 1 > n) bar += '<span style="color:var(--muted);">… (slot ' + pick + ')</span>';
+      bar += '</div>';
+      return bar;
+    }
+    btn.addEventListener('click', simulate);
+    simulate();
+  })();
+
+  // ---- Widget: terminal escondido / exposto + RTS/CTS ----
+  (function () {
+    const w = document.querySelector('[data-hidden]');
+    if (!w) return;
+    const cv = w.querySelector('canvas');
+    const ctx = cv.getContext('2d');
+    const explain = w.querySelector('.hd-explain');
+    const buttons = w.querySelectorAll('.tab-buttons button');
+    const W = cv.width, H = cv.height;
+    const nodes = { A: 90, B: 230, C: 370, D: 510 };
+    const y = 120, R = 150; // each node reaches its immediate neighbours
+
+    const scenarios = {
+      hidden: {
+        text: 'Terminal escondido: A transmite para B. C está fora do alcance de A, escuta o meio, acha-o livre e também transmite para B — os quadros colidem em B. O CSMA falha porque testa atividade perto do transmissor (A), não perto do receptor (B).',
+        active: ['A', 'C'], dest: 'B', colide: true
+      },
+      exposed: {
+        text: 'Terminal exposto: B transmite para A. C ouve a portadora de B e adia uma transmissão para D — que não interferiria no destino (D está fora do alcance de B). É uma oportunidade desperdiçada.',
+        active: ['B'], dest: 'A', colide: false, blocked: 'C'
+      },
+      rtscts: {
+        text: 'Com RTS/CTS: A envia RTS para B; B responde com CTS. Quem ouve o CTS (a vizinhança do receptor B) fica em silêncio durante os dados, resolvendo o terminal escondido. Quem só ouve o RTS de A não é silenciado pelo CTS, mas no 802.11 todos que ouvem RTS ou CTS calam-se — por isso ajuda com escondidos, não com expostos.',
+        active: ['A'], dest: 'B', rts: true
+      }
+    };
+
+    function draw(scn) {
+      const s = scenarios[scn];
+      ctx.clearRect(0, 0, W, H);
+      // range circles for active senders
+      s.active.forEach(n => {
+        ctx.beginPath(); ctx.arc(nodes[n], y, R, 0, 7);
+        ctx.fillStyle = 'rgba(79,179,169,0.10)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(79,179,169,0.5)'; ctx.setLineDash([5, 4]); ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
+      });
+      // transmission arrows
+      if (s.dest) s.active.forEach(n => {
+        ctx.strokeStyle = s.colide ? '#d9534f' : '#5cb85c'; ctx.lineWidth = 2;
+        arrow(nodes[n], y - 30, nodes[s.dest], y - 30);
+      });
+      // nodes
+      Object.keys(nodes).forEach(n => {
+        const isSender = s.active.includes(n);
+        const isDest = s.dest === n;
+        const isBlocked = s.blocked === n;
+        ctx.beginPath(); ctx.arc(nodes[n], y, 22, 0, 7);
+        ctx.fillStyle = isSender ? '#e0a458' : isDest ? '#4fb3a9' : isBlocked ? '#d9534f' : '#232b33';
+        ctx.fill(); ctx.strokeStyle = '#2e3942'; ctx.stroke();
+        ctx.fillStyle = '#08211e'; ctx.font = 'bold 15px sans-serif'; ctx.fillText(n, nodes[n] - 5, y + 5);
+        let tag = '';
+        if (isSender) tag = s.rts ? 'envia RTS' : 'transmite';
+        else if (isDest) tag = s.rts ? 'responde CTS' : 'recebe';
+        else if (isBlocked) tag = 'adia (à toa)';
+        if (tag) { ctx.fillStyle = '#9aa5ad'; ctx.font = '11px sans-serif'; ctx.fillText(tag, nodes[n] - 28, y + 42); }
+      });
+      explain.textContent = s.text;
+    }
+    function arrow(x1, yy1, x2, yy2) {
+      ctx.beginPath(); ctx.moveTo(x1, yy1); ctx.lineTo(x2, yy2); ctx.stroke();
+      const ang = Math.atan2(yy2 - yy1, x2 - x1);
+      ctx.beginPath(); ctx.moveTo(x2, yy2);
+      ctx.lineTo(x2 - 9 * Math.cos(ang - 0.4), yy2 - 9 * Math.sin(ang - 0.4));
+      ctx.lineTo(x2 - 9 * Math.cos(ang + 0.4), yy2 - 9 * Math.sin(ang + 0.4));
+      ctx.closePath(); ctx.fill();
+    }
+    buttons.forEach(b => b.addEventListener('click', () => {
+      buttons.forEach(x => x.classList.toggle('active', x === b));
+      draw(b.dataset.scn);
+    }));
+    draw('hidden');
+  })();
+
+  // ---- Widget: explorador do quadro Ethernet ----
+  (function () {
+    const w = document.querySelector('[data-ethernet]');
+    if (!w) return;
+    const frame = w.querySelector('.eth-frame');
+    const detail = w.querySelector('.eth-detail');
+    const fields = [
+      { name: 'Preâmbulo', size: '8 bytes', flex: 8, info: 'Padrão 10101010 (último byte termina em 11, o Start of Frame). A codificação Manchester produz uma onda quadrada que permite ao receptor sincronizar seu relógio com o do emissor antes de o quadro começar.' },
+      { name: 'Destino', size: '6 bytes', flex: 6, info: 'Endereço MAC de 48 bits do receptor. O 1º bit distingue endereços comuns (0) de grupo/multicast (1); todos os bits 1 = broadcast. Os 3 primeiros bytes são o OUI, atribuído pelo IEEE a cada fabricante.' },
+      { name: 'Origem', size: '6 bytes', flex: 6, info: 'Endereço MAC de 48 bits do transmissor, globalmente único (OUI + número de série atribuído pelo fabricante, gravado na placa antes da venda).' },
+      { name: 'Type/Length', size: '2 bytes', flex: 2, info: 'No DIX é o Type (protocolo de rede transportado, p.ex. 0x0800 = IPv4). No 802.3 é o Length. A regra: valores ≤ 1500 são comprimento, ≥ 0x600 (1536) são tipo.' },
+      { name: 'Dados', size: '0–1500 bytes', flex: 10, info: 'A carga útil. O máximo de 1500 bytes foi escolhido por causa do custo da RAM dos transceptores em 1978. No 802.3, começa com o cabeçalho LLC.' },
+      { name: 'Pad', size: '0–46 bytes', flex: 3, info: 'Preenchimento para garantir o tamanho mínimo de quadro de 64 bytes (do destino ao checksum), necessário para que a detecção de colisão funcione dentro de 2τ.' },
+      { name: 'Checksum (FCS)', size: '4 bytes', flex: 4, info: 'CRC de 32 bits calculado sobre o quadro. Faz apenas detecção de erro (não correção): se o CRC não bate, o quadro é descartado, cabendo às camadas superiores a recuperação.' }
+    ];
+    fields.forEach(f => {
+      const cell = document.createElement('button');
+      cell.style.cssText = 'flex:' + f.flex + ' 1 0;min-width:60px;padding:.6rem .3rem;border:1px solid var(--border);border-radius:5px;background:var(--surface-2);color:var(--text);cursor:pointer;font-size:.78rem;text-align:center;margin-top:0;';
+      cell.innerHTML = '<strong>' + f.name + '</strong><br><span style="color:var(--muted);">' + f.size + '</span>';
+      cell.addEventListener('click', () => {
+        frame.querySelectorAll('button').forEach(b => b.style.borderColor = 'var(--border)');
+        cell.style.borderColor = 'var(--accent)';
+        detail.innerHTML = '<strong style="color:var(--accent);">' + f.name + '</strong> (' + f.size + ')<br>' + f.info;
+      });
+      frame.appendChild(cell);
+    });
+  })();
+  </script>
+  <script src="../assets/widgets.js"></script>
+</body>
+</html>
