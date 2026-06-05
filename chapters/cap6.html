@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Capítulo 6 — A Camada de Transporte | Redes de Computadores</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <style>
+    /* Estilos específicos dos widgets do Capítulo 6 (usam as variáveis de styles.css) */
+    .tab-buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+    .tab-buttons button { margin-top: 0; opacity: .55; }
+    .tab-buttons button.active { opacity: 1; outline: 2px solid var(--accent-2); }
+    /* Handshake */
+    .hs-diagram { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem 2rem; align-items: center; margin: 1rem 0; font-family: 'Helvetica Neue', Arial, sans-serif; }
+    .hs-host { text-align: center; font-weight: bold; color: var(--accent-2); padding-bottom: .4rem; border-bottom: 1px solid var(--border); }
+    .hs-msg { grid-column: 1 / 3; display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.2rem; opacity: .15; transition: opacity .3s; }
+    .hs-msg.shown { opacity: 1; }
+    .hs-msg .arrow { flex: 1; height: 2px; background: var(--accent); position: relative; }
+    .hs-msg.rtl .arrow { background: var(--accent-2); }
+    .hs-msg .arrow::after { content: '►'; position: absolute; right: -2px; top: -.62rem; color: var(--accent); font-size: .8rem; }
+    .hs-msg.rtl .arrow::after { content: '◄'; left: -2px; right: auto; color: var(--accent-2); }
+    .hs-msg .seg { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: .3rem .6rem; font-size: .82rem; white-space: nowrap; }
+    .hs-controls { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+    .hs-state { font-size: .9rem; color: var(--muted); margin-top: .75rem; min-height: 1.4rem; }
+    /* cwnd canvas */
+    #cwndCanvas { width: 100%; height: 280px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; display: block; }
+    .cwnd-readout { font-family: ui-monospace, Menlo, monospace; font-size: .85rem; color: var(--accent-2); margin: .5rem 0; }
+    .legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: .82rem; color: var(--muted); margin-top: .5rem; }
+    .legend span::before { content: '■ '; }
+    .legend .ss::before { color: var(--accent); }
+    .legend .ca::before { color: var(--accent-2); }
+    .legend .ssthresh::before { color: var(--wrong); }
+  </style>
+</head>
+<body>
+  <header class="chapter-header">
+    <p><a href="../index.html">← Índice</a></p>
+    <h1>Capítulo 6 — A Camada de Transporte</h1>
+    <p>A camada de transporte é o coração do empilhamento de protocolos: é nela que se realiza a entrega de dados fim a fim, de processo a processo, sobre uma camada de rede que oferece apenas o serviço de "melhor esforço". Este capítulo define o serviço de transporte e suas primitivas (incluindo os <em>sockets</em> de Berkeley), disseca os mecanismos genéricos de qualquer protocolo de transporte (endereçamento, estabelecimento e encerramento de conexões, controle de fluxo e de erros, multiplexação e recuperação de falhas), discute o controle de congestionamento e a justiça na alocação de banda, e então estuda os dois protocolos de transporte da Internet — UDP e TCP — em profundidade, com destaque para o controle de congestionamento do TCP. Fecha com questões de desempenho e com as redes tolerantes a atrasos (DTN).</p>
+  </header>
+  <main>
+    <section class="content-section">
+      <h2>6.1 O Serviço de Transporte</h2>
+      <p>O objetivo final da camada de transporte é prover transmissão de dados eficiente, confiável e de baixo custo aos seus usuários — normalmente processos da camada de aplicação. Para isso, ela usa os serviços da camada de rede. O software ou hardware que faz esse trabalho é a <strong>entidade de transporte (transport entity)</strong>, que pode residir no núcleo do sistema operacional, numa biblioteca ligada às aplicações, num processo separado ou até na placa de rede. A relação lógica é: a camada de aplicação fala com a entidade de transporte pela <em>interface de transporte</em>, e duas entidades de transporte conversam entre si pelo <strong>protocolo de transporte</strong>, trocando unidades chamadas <strong>segmentos</strong>.</p>
+
+      <h3>6.1.1 Serviços oferecidos às camadas superiores</h3>
+      <p>Assim como há dois tipos de serviço de rede (orientado a conexão e não orientado a conexão), há dois tipos de serviço de transporte. A pergunta natural é: se o serviço de transporte é tão parecido com o de rede, por que existem duas camadas distintas? A resposta é sutil mas crucial: o código de transporte roda inteiramente nas máquinas dos <em>usuários</em>, enquanto a camada de rede roda principalmente nos roteadores, operados pela operadora. Se a rede oferece um serviço ruim — perde pacotes, entrega fora de ordem, ou os roteadores caem —, os usuários não têm controle sobre ela. A única saída é colocar, <em>sobre</em> a camada de rede, outra camada que melhore a qualidade do serviço, detectando problemas e compensando-os com retransmissões. Em essência, a camada de transporte torna possível um serviço <strong>mais confiável do que a rede subjacente</strong>, isolando as camadas superiores da tecnologia, do projeto e das imperfeições da rede. Por isso, faz-se uma distinção qualitativa: as quatro camadas de baixo são o <strong>provedor do serviço de transporte</strong> (transport service provider) e a(s) camada(s) de cima são o <strong>usuário do serviço de transporte</strong> (transport service user).</p>
+
+      <h3>6.1.2 Primitivas do serviço de transporte</h3>
+      <p>Para acessar o serviço, a camada de transporte oferece <strong>primitivas</strong> às aplicações. A diferença essencial em relação ao serviço de rede é que o serviço de rede modela a rede real, com todos os seus defeitos — e portanto costuma ser <em>não confiável</em> —, ao passo que o serviço de transporte orientado a conexão é <em>confiável</em>: é exatamente esse o propósito da camada de transporte. Tanenbaum apresenta uma interface didática mínima com cinco primitivas: <code>LISTEN</code> (bloqueia até alguém tentar conectar), <code>CONNECT</code> (tenta ativamente estabelecer conexão, enviando um segmento CONNECTION REQUEST), <code>SEND</code> (envia dados), <code>RECEIVE</code> (bloqueia até chegar um segmento de dados) e <code>DISCONNECT</code> (pede a liberação da conexão). Com elas, uma aplicação cliente-servidor funciona assim: o servidor faz <code>LISTEN</code> e bloqueia; o cliente faz <code>CONNECT</code>; o servidor é desbloqueado e responde com CONNECTION ACCEPTED; trocam-se dados com <code>SEND</code>/<code>RECEIVE</code>; por fim, faz-se <code>DISCONNECT</code>. A desconexão pode ser <strong>assimétrica</strong> (uma das partes encerra e a conexão cai) ou <strong>simétrica</strong> (cada sentido é fechado independentemente; a conexão só se libera quando ambos fazem <code>DISCONNECT</code>). Toda a complexidade — acks, timers, retransmissões — fica escondida das aplicações: ao usuário, a conexão parece um "cano confiável de bits".</p>
+      <p>Uma nota de terminologia: as mensagens trocadas entre entidades de transporte chamam-se <strong>segmentos</strong> (termo usado por TCP, UDP e outros); protocolos antigos usavam <em>TPDU</em>. Segmentos são encapsulados em <strong>pacotes</strong> (camada de rede), que por sua vez vão dentro de <strong>frames</strong> (camada de enlace). Esse aninhamento é a essência da estrutura em camadas.</p>
+
+      <h3>6.1.3 Sockets de Berkeley</h3>
+      <p>Os <strong>sockets</strong> são o conjunto de primitivas de transporte usado pelo TCP. Surgiram no Berkeley UNIX 4.2BSD (1983) e tornaram-se o padrão de fato para programação na Internet (há até uma versão para Windows, o <em>winsock</em>). As primitivas principais são: <code>SOCKET</code> (cria um novo ponto de comunicação e retorna um descritor de arquivo), <code>BIND</code> (associa um endereço local ao socket), <code>LISTEN</code> (anuncia disposição de aceitar conexões e define o tamanho da fila — não bloqueia, ao contrário do modelo didático), <code>ACCEPT</code> (estabelece passivamente uma conexão de entrada, criando um novo socket para ela), <code>CONNECT</code> (estabelece ativamente, bloqueando até a conexão completar), <code>SEND</code>/<code>RECEIVE</code> (transmitem e recebem dados na conexão full-duplex) e <code>CLOSE</code> (libera a conexão; aqui a liberação é simétrica). O TCP, através da API de sockets, oferece um <strong>fluxo de bytes confiável (reliable byte stream)</strong>. A mesma API serve a outros protocolos: com um serviço não orientado a conexão, <code>CONNECT</code> apenas fixa o peer remoto e usam-se variantes como <code>SENDTO</code>/<code>RECEIVEFROM</code> orientadas a mensagens. Surgiram ainda protocolos para grupos de fluxos relacionados, como <strong>SCTP</strong> (RFC 4960) e <strong>SST</strong>, e versões do UDP com controle de congestionamento, como o <strong>DCCP</strong>.</p>
+
+      <h3>6.1.4 Exemplo de programação com sockets</h3>
+      <p>Tanenbaum ilustra com um servidor de arquivos da Internet primitivo. O <strong>servidor</strong> executa, em ordem, <code>socket()</code> → <code>bind()</code> (associando-se a uma porta, por exemplo 12345) → <code>listen()</code> → e entra num laço infinito chamando <code>accept()</code>, que bloqueia até chegar uma conexão; aceita, lê o nome do arquivo, abre-o e envia seu conteúdo em blocos pela conexão, fechando ao final. O <strong>cliente</strong> faz <code>socket()</code> → <code>connect()</code> (usando <code>gethostbyname</code> para resolver o nome via DNS), envia o nome do arquivo e lê os blocos de volta. O exemplo é deliberadamente simples (sem segurança, tratamento de erro pobre, atendimento estritamente sequencial), mas mostra o "como" real das chamadas. As portas abaixo de 1024 são reservadas para serviços privilegiados; <code>htons</code>/<code>htonl</code> tratam a conversão de byte order entre máquinas big-endian e little-endian.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §6.1 (pp. 495–507)</p>
+    </section>
+    <section class="content-section">
+      <h2>6.2 Elementos dos Protocolos de Transporte</h2>
+      <p>O serviço de transporte é implementado por um <strong>protocolo de transporte</strong> que roda entre as duas entidades de transporte. Embora os protocolos de transporte lembrem os de enlace (Cap. 3) — ambos lidam com controle de erros, sequenciamento e controle de fluxo —, há diferenças importantes, porque o ambiente é diferente: no enlace, dois roteadores se comunicam por um canal físico direto; no transporte, esse canal é substituído por <em>toda a rede</em>. Isso traz quatro consequências: (1) é preciso <strong>endereçamento explícito</strong> do destino; (2) o estabelecimento de conexão é complicado; (3) a rede tem capacidade de <em>armazenamento</em> — pacotes podem ficar escondidos por um tempo e ressurgir tardiamente, atrasados e/ou duplicados; (4) o número e a variabilidade das conexões exige uma abordagem diferente de bufferização e controle de fluxo.</p>
+
+      <h3>6.2.1 Endereçamento</h3>
+      <p>Quando uma aplicação quer abrir uma conexão, precisa especificar com quem. Os pontos de extremidade na camada de transporte são genericamente chamados <strong>TSAPs (Transport Service Access Points)</strong>; na Internet, são as <strong>portas</strong>. Os pontos análogos na camada de rede são os <strong>NSAPs</strong> — os endereços IP são exemplos de NSAPs. A distinção é importante: um host tem (tipicamente) um endereço de rede (NSAP), mas pode hospedar vários processos, cada um num TSAP diferente; a porta é o que permite multiplexar várias conexões sobre o mesmo endereço. Serviços estáveis e bem conhecidos ficam em portas fixas (o servidor de e-mail na porta TCP 25; o arquivo <code>/etc/services</code> lista esses mapeamentos). Para serviços que não têm endereço conhecido de antemão, usa-se um <strong>portmapper</strong> (mapeia nome de serviço → TSAP) ou o <strong>protocolo de conexão inicial</strong>, em que um <em>process server</em> (o <code>inetd</code> no UNIX) escuta vários ports e lança o servidor real sob demanda.</p>
+
+      <h3>6.2.2 Estabelecimento de conexão e o three-way handshake</h3>
+      <p>Estabelecer uma conexão parece trivial, mas é surpreendentemente delicado por causa dos <strong>duplicados atrasados (delayed duplicates)</strong>. Imagine que um cliente peça ao banco para transferir uma grande quantia; os pacotes se perdem na rede, são retransmitidos e a conexão se encerra; mais tarde, os pacotes originais ressurgem do "esconderijo", pedem uma nova conexão e repetem a transferência — e o banco não tem como saber que são duplicados. A solução precisa, portanto, garantir que duplicados atrasados de uma conexão antiga não sejam aceitos como pacotes novos. Limita-se o tempo de vida dos pacotes (projeto restrito da rede, contador de saltos, timestamping) a um máximo, e introduz-se um período <em>T</em> (na Internet, convencionalmente 120 s) após o qual todos os vestígios de um pacote e de seus acks já desapareceram.</p>
+      <p>O mecanismo central é o <strong>three-way handshake</strong> de Tomlinson (1975), refinado por Sunshine e Dalal (1978). Em operação normal: o host 1 escolhe um número de sequência inicial <em>x</em> e envia um <code>CONNECTION REQUEST (seq=x)</code>; o host 2 responde com <code>ACK (seq=y, ACK=x)</code>, confirmando <em>x</em> e anunciando seu próprio número inicial <em>y</em>; finalmente, o host 1 confirma a escolha de <em>y</em> no primeiro segmento de dados (<code>DATA seq=x, ACK=y</code>). A robustez vem de exigir que cada lado confirme o número de sequência inicial do outro. Se um <code>CONNECTION REQUEST</code> for um duplicado atrasado, o host 2 responde com seu <em>y</em>, mas o host 1 — que não está abrindo conexão alguma — rejeita (REJECT), e o host 2 abandona a tentativa: nenhum dano. Mesmo no pior caso (um CR atrasado <em>e</em> um ACK atrasado em circulação), pode-se provar que nenhuma combinação de segmentos antigos consegue estabelecer uma conexão "fantasma". O TCP usa esse handshake; o campo timestamp do <strong>PAWS</strong> (RFC 1323, <em>Protection Against Wrapped Sequence numbers</em>) estende os 32 bits de sequência para enlaces gigabit, e por segurança usam-se números de sequência iniciais pseudoaleatórios (para que um atacante não os preveja).</p>
+
+      <h3>6.2.3 Encerramento de conexão e o problema dos dois exércitos</h3>
+      <p>Liberar uma conexão é mais fácil que estabelecê-la, mas tem armadilhas. Há dois estilos: a <strong>liberação assimétrica</strong> (como o telefone — quando um lado desliga, a conexão cai) pode <em>perder dados</em> se houver segmentos em trânsito; a <strong>liberação simétrica</strong> trata a conexão como dois fluxos unidirecionais fechados independentemente. A liberação simétrica funciona bem quando cada processo sabe quando terminou, mas determinar que <em>ambos</em> os lados terminaram não é trivial. Isso é ilustrado pelo célebre <strong>problema dos dois exércitos (two-army problem)</strong>: dois exércitos azuis nas encostas só vencem o exército branco no vale se atacarem <em>simultaneamente</em>, mas só podem se comunicar por mensageiros que atravessam o vale e podem ser capturados (canal não confiável). Prova-se que <em>nenhum</em> protocolo resolve o problema: por mais handshakes que se adicionem, sempre haverá uma última mensagem cuja chegada o emissor não pode confirmar, e nenhum dos lados arriscará atacar sem certeza. Trocando "atacar" por "desconectar", conclui-se que a desconexão sem perda de dados não pode ser resolvida de forma limpa apenas pelas entidades de transporte. Na prática, abre-se mão da garantia perfeita: usa-se um three-way handshake com timers (DR → DR → ACK; se o ACK final se perde, o timer encerra a conexão de qualquer modo) e uma regra de desconexão automática por inatividade (se nenhum segmento chega por alguns segundos, encerra-se), evitando conexões "meio-abertas".</p>
+
+      <h3>6.2.4 Controle de erros e de fluxo</h3>
+      <p>Os mecanismos são os mesmos do enlace: código detector de erro (CRC/checksum), número de sequência por segmento, retransmissão até o ACK (<strong>ARQ — Automatic Repeat reQuest</strong>) e <strong>janela deslizante (sliding window)</strong> limitando o número de segmentos não confirmados. Há, porém, diferenças de <em>função</em> e <em>grau</em>. Quanto à função, o checksum do enlace protege o frame em <em>um</em> enlace, enquanto o checksum do transporte é uma verificação <strong>fim a fim</strong> sobre todo o caminho — essencial pelo <em>end-to-end argument</em> de Saltzer et al. (1984): erros podem surgir <em>dentro</em> de um roteador, passando incólumes pelos checks de cada enlace, e só uma verificação fim a fim os pega. Quanto ao grau: o <strong>produto banda-atraso (bandwidth-delay product)</strong> de muitos enlaces sem fio cabe num único frame, então uma janela pequena (stop-and-wait, como no 802.11) basta; mas muitas conexões TCP têm produto banda-atraso enorme — uma conexão de 1 Mbps com RTT de 100 ms guarda 100 kbit "no cano", e o stop-and-wait limitaria a 5 segmentos/s. Por isso o transporte usa janelas grandes e <strong>gerência dinâmica de buffers</strong>: o receptor anuncia quanto buffer concede (o campo <em>Window size</em> do TCP), desacoplando a alocação dos acks. O exemplo da Fig. 6-16 mostra como segmentos de controle perdidos podem levar a um quase-deadlock — resolvido enviando periodicamente segmentos de status.</p>
+
+      <h3>6.2.5 Multiplexação</h3>
+      <p>Multiplexar é compartilhar várias conversas. Na <strong>multiplexação</strong> (Fig. 6-17a), várias conexões de transporte de um host usam o mesmo endereço de rede (IP) — quando um segmento chega, a porta indica a qual processo entregá-lo. A <strong>multiplexação inversa</strong> (Fig. 6-17b) faz o oposto: distribui o tráfego de uma única conexão por <em>vários</em> caminhos de rede em round-robin, multiplicando a banda efetiva por <em>k</em>. O <strong>SCTP</strong> pode usar múltiplas interfaces de rede numa conexão; o TCP usa um único endpoint de rede.</p>
+
+      <h3>6.2.6 Recuperação de falhas</h3>
+      <p>Recuperar-se de falhas da <em>rede</em> (perda de segmentos, queda de roteadores) é simples: as entidades de transporte já esperam perdas e retransmitem. O problema difícil é a <strong>queda do host</strong>: se um servidor cai e reinicia no meio de uma transferência, suas tabelas são reinicializadas e ele não sabe onde estava. Tanenbaum mostra que <em>nenhuma</em> combinação de estratégias cliente/servidor recupera perfeitamente: o servidor pode confirmar antes ou depois de escrever no processo de aplicação, e o cliente pode retransmitir sempre, nunca, só no estado S0 ou só no estado S1 — para cada uma das oito combinações existe uma ordem de eventos (escrever/confirmar/cair) que gera um segmento perdido (LOST) ou duplicado (DUP). A lição é o princípio geral: <strong>"a recuperação de uma falha na camada N só pode ser feita pela camada N+1"</strong>, e somente se a camada superior retiver informação de estado suficiente para reconstruir onde estava. É isso que torna problemático um ack verdadeiramente fim a fim.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §6.2 (pp. 507–530)</p>
+
+      <div class="widget" id="handshakeWidget">
+        <h4>Widget: Animação do three-way handshake (e do encerramento)</h4>
+        <p>Avance passo a passo pelo estabelecimento da conexão (SYN / SYN+ACK / ACK) e pelo encerramento (FIN). Observe como os números de sequência são confirmados em ambos os sentidos.</p>
+        <div class="hs-diagram">
+          <div class="hs-host">Host 1 (cliente)</div>
+          <div class="hs-host">Host 2 (servidor)</div>
+          <div class="hs-msg" data-step="1"><span class="seg">SYN (seq=x)</span><span class="arrow"></span></div>
+          <div class="hs-msg rtl" data-step="2"><span class="arrow"></span><span class="seg">SYN+ACK (seq=y, ack=x+1)</span></div>
+          <div class="hs-msg" data-step="3"><span class="seg">ACK (seq=x+1, ack=y+1)</span><span class="arrow"></span></div>
+          <div class="hs-msg" data-step="4"><span class="seg">DATA … (conexão estabelecida)</span><span class="arrow"></span></div>
+          <div class="hs-msg" data-step="5"><span class="seg">FIN (seq=u)</span><span class="arrow"></span></div>
+          <div class="hs-msg rtl" data-step="6"><span class="arrow"></span><span class="seg">ACK (ack=u+1)</span></div>
+          <div class="hs-msg rtl" data-step="7"><span class="arrow"></span><span class="seg">FIN (seq=v)</span></div>
+          <div class="hs-msg" data-step="8"><span class="seg">ACK (ack=v+1)</span><span class="arrow"></span></div>
+        </div>
+        <div class="hs-state" id="hsState">Clique em "Próximo passo" para começar.</div>
+        <div class="hs-controls">
+          <button id="hsNext">Próximo passo →</button>
+          <button id="hsReset">Reiniciar</button>
+          <button id="hsWhy" class="reveal-btn-inline">Por que não two-way?</button>
+        </div>
+        <div class="hs-state" id="hsWhyBox" hidden style="border-left:3px solid var(--accent-2);padding-left:.75rem;color:var(--text)">
+          Um handshake de <strong>duas vias</strong> (CR → ACK) não distingue um pedido de conexão <em>novo</em> de um <strong>duplicado atrasado</strong>: um CONNECTION REQUEST antigo, preso na rede e ressurgido depois, seria aceito como conexão legítima — repetindo, por exemplo, uma transferência bancária. A terceira mensagem é essencial porque obriga o iniciador a <em>confirmar</em> o número de sequência <em>y</em> escolhido pelo servidor. Se o CR for um duplicado, o iniciador não reconhece o <em>y</em> e rejeita, e o servidor abandona a meia-conexão. Nenhum conjunto de segmentos antigos consegue completar as três vias por acidente.
+        </div>
+      </div>
+      <script>
+      (function(){
+        var steps = document.querySelectorAll('#handshakeWidget .hs-msg');
+        var state = document.getElementById('hsState');
+        var i = 0;
+        var labels = [
+          'Passo 1 — Host 1 escolhe seq inicial x e envia SYN. Estado: SYN-SENT.',
+          'Passo 2 — Host 2 confirma x e anuncia seu próprio seq y. Estado: SYN-RCVD.',
+          'Passo 3 — Host 1 confirma y. Conexão ESTABLISHED nos dois lados.',
+          'Passo 4 — Troca de dados em fluxo full-duplex.',
+          'Passo 5 — Host 1 terminou de enviar: manda FIN (fechamento simétrico, um sentido).',
+          'Passo 6 — Host 2 confirma o FIN. O sentido Host1→Host2 está half-closed.',
+          'Passo 7 — Host 2 também terminou: envia seu FIN.',
+          'Passo 8 — Host 1 confirma. Conexão totalmente encerrada (após TIME-WAIT).'
+        ];
+        document.getElementById('hsNext').addEventListener('click', function(){
+          if (i >= steps.length) return;
+          steps[i].classList.add('shown');
+          state.textContent = labels[i];
+          i++;
+        });
+        document.getElementById('hsReset').addEventListener('click', function(){
+          steps.forEach(function(s){ s.classList.remove('shown'); });
+          i = 0; state.textContent = 'Clique em "Próximo passo" para começar.';
+        });
+        document.getElementById('hsWhy').addEventListener('click', function(){
+          var b = document.getElementById('hsWhyBox'); b.hidden = !b.hidden;
+        });
+      })();
+      </script>
+    </section>
+    <section class="content-section">
+      <h2>6.3 Controle de Congestionamento</h2>
+      <p>Quando muitas entidades de transporte injetam pacotes na rede rápido demais, ela <strong>congestiona</strong>: pacotes atrasam e se perdem, e o desempenho despenca. Embora o congestionamento ocorra nos roteadores (camada de rede), é o tráfego enviado pela camada de transporte que o causa — e a única forma eficaz de combatê-lo é os protocolos de transporte enviarem pacotes <em>mais devagar</em>. Esta seção trata do controle de congestionamento na camada de transporte, complementando os mecanismos de rede vistos no Cap. 5; a Internet apoia-se fortemente no TCP para isso.</p>
+
+      <h3>6.3.1 Alocação desejável de banda, justiça e convergência</h3>
+      <p>Antes de regular o tráfego, é preciso saber o que se busca. Uma boa alocação de banda deve ser <strong>eficiente</strong> (usar toda a capacidade), <strong>justa</strong> (fair entre fluxos concorrentes) e <strong>convergir rápido</strong> a mudanças de demanda. A eficiência não é simplesmente "dividir igualmente": como o tráfego é em rajadas (bursty), operar exatamente na capacidade causa perdas; o ponto ideal fica um pouco <em>abaixo</em> da capacidade, onde o <strong>goodput</strong> (taxa de pacotes úteis no receptor) é alto e o atraso ainda é baixo. Empurrar além disso leva ao <strong>colapso de congestionamento (congestion collapse)</strong>: os emissores transmitem furiosamente e quase nada de útil é entregue. Kleinrock (1979) propôs a métrica <strong>power = carga / atraso</strong>, maximizada justamente nesse ponto eficiente.</p>
+      <p>Quanto à justiça, a forma adotada é a <strong>max-min fairness</strong>: uma alocação é max-min justa se a banda de um fluxo não pode ser aumentada sem reduzir a de outro fluxo que já tenha alocação <em>menor ou igual</em>. Intuitivamente, é como se a taxa de todos os fluxos começasse em zero e subisse igualmente; quando um fluxo atinge seu gargalo, ele para de crescer e os demais continuam até atingir os seus. Essa noção não depende do comprimento do caminho — há uma tensão inerente entre justiça e eficiência (um fluxo que cruza três enlaces consome mais recursos que um de um enlace). Na prática a justiça é considerada por <em>conexão</em>, o que motiva aplicações famintas por banda, como o BitTorrent, a abrir várias conexões para competir mais agressivamente. Por fim, como a demanda varia, o algoritmo deve <strong>convergir</strong> rápido ao ponto ótimo móvel sem oscilar.</p>
+
+      <h3>6.3.2 Regulação da taxa de envio e a lei AIMD</h3>
+      <p>A taxa de envio é limitada por dois fatores: o <strong>controle de fluxo</strong> (buffer insuficiente no receptor) e o <strong>controle de congestionamento</strong> (capacidade insuficiente na rede). A analogia hidráulica de Tanenbaum ilustra: um cano grosso para um balde pequeno é limitado pelo fluxo (receptor); um cano fino para um balde grande é limitado pela rede. Como ambos podem ocorrer, o protocolo executa as duas soluções e desacelera ao primeiro sinal. O <em>feedback</em> da rede pode ser explícito ou implícito, preciso ou impreciso: o <strong>XCP</strong> diz a taxa exata (explícito e preciso); o <strong>ECN</strong> marca bits em pacotes congestionados (explícito, impreciso); o <strong>FAST TCP</strong> usa o atraso fim a fim; o <strong>CUBIC TCP</strong> (padrão no Linux) e o <strong>TCP clássico</strong> inferem congestionamento da <em>perda de pacotes</em> (implícito, impreciso).</p>
+      <p>Chiu e Jain (1989) provaram que, com feedback binário de congestionamento, a lei de controle correta para alcançar um ponto eficiente <em>e</em> justo é a <strong>AIMD (Additive Increase Multiplicative Decrease)</strong>: aumento <em>aditivo</em> (somar uma constante à janela a cada RTT) e redução <em>multiplicativa</em> (cortar a janela por um fator, p. ex. à metade, ao detectar congestionamento). O argumento gráfico, para dois fluxos competindo por um enlace, mostra que apenas a combinação aditivo-sobe / multiplicativo-desce converge para o ponto de interseção entre a <em>linha de justiça</em> e a <em>linha de eficiência</em>, independentemente do ponto de partida. As outras combinações (aditivo/aditivo ou multiplicativo/multiplicativo) apenas oscilam paralelamente sem convergir para a justiça. O TCP usa AIMD ajustando o <em>tamanho da janela</em>: se a janela é <em>W</em> e o RTT é <em>RTT</em>, a taxa equivale a <em>W/RTT</em>. Isso introduz um viés: conexões para hosts próximos (RTT menor) ganham mais banda. Por isso há pressão para que novos protocolos sejam <strong>TCP-friendly</strong> (Floyd et al., 2000), competindo de forma justa com o TCP.</p>
+
+      <h3>6.3.3 Questões em redes sem fio</h3>
+      <p>Usar a <em>perda de pacotes</em> como sinal de congestionamento — como faz o TCP — quebra em redes sem fio, que perdem pacotes o tempo todo por <em>erros de transmissão</em>, não por falta de banda. Como a vazão sob AIMD cai com a raiz quadrada inversa da taxa de perda (Padhye et al., 1998), uma LAN 802.11 com 10% de perda de frames quase paralisaria o TCP se interpretasse tudo como congestionamento. A solução é <strong>mascarar</strong> as perdas sem fio com retransmissões na camada de enlace (o 802.11 usa stop-and-wait e reenvia frames), de modo que o transporte só veja perdas por falta de banda. O quebra-cabeça — perda dispara <em>dois</em> mecanismos, retransmissão de enlace e controle de congestionamento — resolve-se porque eles agem em <em>escalas de tempo diferentes</em>: retransmissões de enlace ocorrem em microssegundos a milissegundos; timers de transporte disparam em milissegundos a segundos, três ordens de grandeza acima. Para enlaces de RTT longo (satélites), usa-se FEC ou um sinal de congestionamento que não dependa de perda.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §6.3 (pp. 530–541)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>6.4 UDP — O Protocolo de Transporte Não Orientado a Conexão</h2>
+      <p>A Internet tem dois protocolos de transporte complementares: o <strong>UDP</strong> (não orientado a conexão) e o <strong>TCP</strong> (orientado a conexão). O UDP quase nada faz além de enviar pacotes entre aplicações, deixando que cada aplicação construa o que precisar por cima.</p>
+
+      <h3>6.4.1 Introdução ao UDP</h3>
+      <p>O <strong>UDP (User Datagram Protocol)</strong>, definido na RFC 768, permite que aplicações enviem datagramas IP encapsulados sem estabelecer conexão. Um segmento UDP tem um <strong>cabeçalho de apenas 8 bytes</strong> seguido do payload, com quatro campos: <em>porta de origem</em>, <em>porta de destino</em>, <em>comprimento UDP</em> (mínimo 8, máximo 65.515 bytes) e <em>checksum UDP</em> (opcional). As duas portas identificam os processos endpoint — esse é o principal valor do UDP sobre o IP cru: sem as portas, a camada de transporte não saberia a qual aplicação entregar cada pacote. O checksum, opcional, cobre o cabeçalho, os dados e um <em>pseudo-cabeçalho</em> conceitual com os endereços IP de origem/destino e o número de protocolo (17); incluí-lo ajuda a detectar pacotes mal-entregues, mas viola a hierarquia de camadas (os IPs pertencem à camada de rede). É importante frisar o que o UDP <em>não</em> faz: não há controle de fluxo, controle de congestionamento nem retransmissão — tudo isso fica a cargo da aplicação. O UDP é ideal quando se quer controle preciso do fluxo e do timing, ou em interações curtas requisição-resposta — o DNS é o exemplo clássico: o resolvedor envia um pacote UDP com o nome e recebe um com o IP; nenhum setup, apenas duas mensagens.</p>
+
+      <h3>6.4.2 Chamada de Procedimento Remoto (RPC)</h3>
+      <p>Enviar uma mensagem a um host remoto e obter resposta é muito parecido com chamar uma função: passam-se parâmetros e recebe-se um resultado. Essa ideia, de Birrell e Nelson (1984), dá origem ao <strong>RPC (Remote Procedure Call)</strong>: um processo na máquina 1 "chama" um procedimento na máquina 2, sem que o programador veja troca de mensagens. O cliente é ligado a um <strong>client stub</strong> (que representa o servidor no espaço de endereços do cliente) e o servidor a um <strong>server stub</strong>. Os cinco passos: (1) o cliente chama o stub como procedimento local; (2) o stub empacota os parâmetros numa mensagem — operação chamada <strong>marshaling</strong> — e faz a syscall de envio; (3) o SO transmite a mensagem; (4) o SO remoto entrega ao server stub; (5) o server stub desempacota e chama o procedimento real. A resposta percorre o caminho inverso. Há armadilhas: <em>passagem de ponteiros</em> não funciona entre espaços de endereço distintos (mitigada por call-by-copy-restore); parâmetros de tamanho indeterminado e tipos variáveis (como <code>printf</code>) impedem o marshaling; variáveis globais deixam de ser compartilhadas. O UDP é uma boa base para RPC quando a operação é <strong>idempotente</strong> (segura para repetir, como uma consulta DNS): basta um timer para retransmitir, e a resposta serve de ack implícito. Para operações <em>não</em> idempotentes (com efeitos colaterais, como incrementar um contador), são necessárias semânticas mais fortes — frequentemente o TCP.</p>
+
+      <h3>6.4.3 Protocolos de transporte em tempo real (RTP)</h3>
+      <p>O outro grande uso do UDP é a mídia em tempo real (rádio, telefonia, vídeo sob demanda, videoconferência). Como cada aplicação reinventava o mesmo protocolo, surgiu o <strong>RTP (Real-time Transport Protocol)</strong>, RFC 3550, que roda em espaço de usuário sobre UDP — sendo, na descrição de Tanenbaum, "um protocolo de transporte que por acaso é implementado na camada de aplicação". O RTP <strong>multiplexa</strong> vários fluxos de mídia em um único fluxo de pacotes UDP (unicast ou multicast). Seu cabeçalho traz: <em>número de sequência</em> (incrementado a cada pacote, detecta perdas — mas o RTP <strong>não</strong> tem acks nem retransmissão, pois um pacote retransmitido chegaria tarde demais); <em>payload type</em> (qual codificação: PCM, MP3, GSM…, podendo mudar durante a transmissão); e <em>timestamp</em> (relativo ao início do fluxo), que permite ao receptor reduzir o <strong>jitter</strong> (variação do atraso) e sincronizar múltiplos fluxos (p. ex. vídeo + dois áudios). O <strong>RTCP (Real-time Transport Control Protocol)</strong> é seu protocolo irmão: não carrega mídia, mas fornece feedback de qualidade da rede (permitindo adaptar a codificação), sincronização entre fluxos e identificação das fontes; seus relatórios são limitados a ~5% da banda de mídia para escalar em grupos grandes.</p>
+      <p>No receptor, a mídia precisa ser reproduzida no instante certo — não no instante de chegada. A solução é o <strong>buffer de playout</strong>: acumulam-se pacotes antes de iniciar a reprodução, suavizando o jitter. O <strong>playback point</strong> (quanto esperar) depende do jitter: conexões de alto jitter exigem ponto mais distante para capturar 99% dos pacotes. Aplicações ao vivo (VoIP, videoconferência) usam buffers curtos e simplesmente descartam pacotes muito atrasados; streaming sob demanda usa buffers de ~10 s. Para áudio, ajusta-se o playback point nas pausas entre <em>talkspurts</em> (marcadas pelo bit M), pois ninguém percebe um silêncio ligeiramente mais longo.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §6.4 (pp. 541–552)</p>
+
+      <div class="widget" data-tabs id="udpTcpWidget">
+        <h4>Widget: Comparador UDP × TCP</h4>
+        <p>Escolha um critério para comparar os dois protocolos de transporte da Internet:</p>
+        <div class="tab-buttons">
+          <button data-tab="hdr" class="active">Cabeçalho</button>
+          <button data-tab="conn">Conexão</button>
+          <button data-tab="rel">Confiabilidade</button>
+          <button data-tab="ord">Ordem</button>
+          <button data-tab="ctrl">Fluxo/congestion.</button>
+          <button data-tab="use">Casos de uso</button>
+        </div>
+        <div data-panel="hdr">
+          <table>
+            <tr><th>Aspecto</th><th>UDP</th><th>TCP</th></tr>
+            <tr><td>Tamanho do cabeçalho</td><td><strong>8 bytes</strong> (fixo)</td><td><strong>20 bytes</strong> (sem opções), até 60</td></tr>
+            <tr><td>Campos</td><td>portas, comprimento, checksum</td><td>portas, seq/ack, janela, flags, checksum, opções…</td></tr>
+          </table>
+        </div>
+        <div data-panel="conn" hidden>
+          <table>
+            <tr><th>Aspecto</th><th>UDP</th><th>TCP</th></tr>
+            <tr><td>Orientação</td><td><strong>Sem conexão</strong> (datagrama)</td><td><strong>Orientado a conexão</strong></td></tr>
+            <tr><td>Estabelecimento</td><td>nenhum — envia direto</td><td>three-way handshake (SYN/SYN+ACK/ACK)</td></tr>
+            <tr><td>Encerramento</td><td>nenhum</td><td>FIN simétrico + TIME-WAIT</td></tr>
+          </table>
+        </div>
+        <div data-panel="rel" hidden>
+          <table>
+            <tr><th>Aspecto</th><th>UDP</th><th>TCP</th></tr>
+            <tr><td>Entrega garantida</td><td><strong>Não</strong> — pode perder, duplicar</td><td><strong>Sim</strong> — ARQ com retransmissão</td></tr>
+            <tr><td>Detecção de erro</td><td>checksum opcional</td><td>checksum obrigatório + acks</td></tr>
+          </table>
+        </div>
+        <div data-panel="ord" hidden>
+          <table>
+            <tr><th>Aspecto</th><th>UDP</th><th>TCP</th></tr>
+            <tr><td>Ordem de entrega</td><td><strong>Não preserva</strong> — datagramas independentes</td><td><strong>Preserva</strong> — fluxo de bytes ordenado</td></tr>
+            <tr><td>Unidade</td><td>mensagem (mantém limites)</td><td>byte stream (não preserva limites de escrita)</td></tr>
+          </table>
+        </div>
+        <div data-panel="ctrl" hidden>
+          <table>
+            <tr><th>Aspecto</th><th>UDP</th><th>TCP</th></tr>
+            <tr><td>Controle de fluxo</td><td><strong>Não</strong> (cabe à aplicação)</td><td><strong>Sim</strong> — janela anunciada pelo receptor</td></tr>
+            <tr><td>Controle de congestion.</td><td><strong>Não</strong> (idealmente TCP-friendly)</td><td><strong>Sim</strong> — slow start + AIMD</td></tr>
+          </table>
+        </div>
+        <div data-panel="use" hidden>
+          <table>
+            <tr><th>Aspecto</th><th>UDP</th><th>TCP</th></tr>
+            <tr><td>Quando usar</td><td>DNS, RPC idempotente, VoIP, vídeo ao vivo, jogos — quando latência baixa importa mais que perda</td><td>Web/HTTP, e-mail, transferência de arquivos — quando confiabilidade e ordem importam</td></tr>
+          </table>
+        </div>
+      </div>
+    </section>
+    <section class="content-section">
+      <h2>6.5 TCP — O Protocolo de Transporte Orientado a Conexão</h2>
+      <p>O <strong>TCP (Transmission Control Protocol)</strong> foi projetado especificamente para prover um fluxo de bytes confiável fim a fim sobre uma internet não confiável. Ao contrário do UDP, o TCP faz tudo: estabelece conexão, garante entrega e ordem, controla o fluxo e o congestionamento. Formalmente definido na RFC 793 (1981), o TCP foi aprimorado por dezenas de RFCs subsequentes — esclarecimentos na RFC 1122, extensões na RFC 1323, acks seletivos na RFC 2018, controle de congestionamento na RFC 2581 e notificação explícita de congestionamento (ECN) na RFC 3168.</p>
+
+      <h3>6.5.1 Introdução ao TCP</h3>
+      <p>Cada máquina que suporta TCP tem uma <strong>entidade de transporte TCP</strong> — tipicamente parte do núcleo do SO — que aceita fluxos de bytes das aplicações, os quebra em segmentos de no máximo 64 KB (na prática ~1460 bytes para caber num frame Ethernet sem fragmentação) e os envia como datagramas IP separados. A camada IP não garante entrega, ordem nem limite de tempo: é TCP quem retransmite segmentos perdidos e reordena os que chegam fora de sequência, reconstruindo o fluxo original para a aplicação. Toda conexão TCP é <strong>full-duplex e ponto a ponto</strong> — sem multicast.</p>
+
+      <h3>6.5.2 O Modelo de Serviço TCP</h3>
+      <p>O serviço TCP é obtido ao se criarem <strong>sockets</strong> nos dois endpoints, cada um identificado por um par (endereço IP, porta de 16 bits) — o TSAP da Internet. Portas abaixo de 1024 são <strong>well-known ports</strong> reservadas a serviços privilegiados (HTTP:80, HTTPS:443, SMTP:25, SSH:22, FTP:20/21, IMAP:143). Uma mesma porta pode ser usada por múltiplas conexões simultâneas; a conexão é identificada pela <em>5-tupla</em> (protocolo, IP-src, porta-src, IP-dst, porta-dst). Uma conexão TCP é um <strong>fluxo de bytes</strong> — TCP não preserva limites de escrita. Se a aplicação grava quatro blocos de 512 bytes, a aplicação receptora pode receber de uma vez 2048 bytes; não há como distinguir as quatro escritas originais.</p>
+
+      <h3>6.5.3 O Protocolo TCP e o Cabeçalho do Segmento</h3>
+      <p>A unidade de dados trocada entre entidades TCP é o <strong>segmento</strong>, composto de um cabeçalho fixo de 20 bytes (mais opções opcionais) seguido de dados. Os campos mais importantes do cabeçalho:</p>
+      <ul>
+        <li><strong>Porta de origem / destino</strong> — identificam os endpoints locais.</li>
+        <li><strong>Sequence number</strong> — número do primeiro byte de dados deste segmento (32 bits).</li>
+        <li><strong>Acknowledgement number</strong> — próximo byte esperado pelo receptor (<em>ack cumulativo</em>); válido apenas quando ACK=1.</li>
+        <li><strong>TCP header length</strong> — comprimento do cabeçalho em palavras de 32 bits (necessário pois Options é variável).</li>
+        <li><strong>Flags</strong>: CWR e ECE (ECN); URG (dado urgente); ACK; PSH (entregar imediatamente à aplicação); RST (reset); SYN (estabelece conexão); FIN (encerra conexão).</li>
+        <li><strong>Window size</strong> — quantos bytes o receptor está disposto a aceitar a partir do ack number (controle de fluxo, desacoplado dos acks).</li>
+        <li><strong>Checksum</strong> — cobre cabeçalho + dados + pseudo-cabeçalho IP (obrigatório no TCP).</li>
+        <li><strong>Options</strong> — MSS (Maximum Segment Size), window scale (até 2³⁰ com PAWS), timestamp (RTTVAR), SACK permitted.</li>
+      </ul>
+
+      <h3>6.5.4 Estabelecimento e Encerramento da Conexão TCP</h3>
+      <p>O TCP usa o <strong>three-way handshake</strong>: o cliente envia SYN (seq=x), o servidor responde SYN+ACK (seq=y, ack=x+1), o cliente confirma com ACK (ack=y+1). Cada SYN consome 1 byte de espaço de sequência para que possa ser confirmado sem ambiguidade. Por segurança, os números iniciais de sequência são pseudoaleatórios, impedindo que um atacante forje conexões. O ataque <strong>SYN flood</strong> (enviar muitos SYNs sem completar o handshake) é mitigado por <strong>SYN cookies</strong>: o servidor codifica o estado no próprio número de sequência e só aloca recursos ao receber o ACK final. O encerramento é simétrico: cada lado envia FIN (encerrando o seu sentido de envio) e espera o ACK correspondente; após ambos os FINs confirmados, a conexão é fechada, mas o lado que fez o close ativo aguarda no estado <strong>TIME-WAIT</strong> por 2× o tempo de vida máximo do pacote (~120 s) para garantir que todos os pacotes antigos expiraram.</p>
+
+      <h3>6.5.5 Gerenciamento da Janela Deslizante e Desempenho</h3>
+      <p>O TCP separa <em>acknowledgement</em> de <em>autorização de envio</em>: o receptor anuncia no campo <em>Window size</em> quantos bytes adicionais pode bufferizar. Se a janela chegar a zero, o emissor para; um segmento de <strong>window probe</strong> de 1 byte é enviado periodicamente para evitar deadlock caso a atualização de janela se perca. Para conexões interativas (SSH/Telnet), o <strong>algoritmo de Nagle</strong> (1984) melhora a eficiência: apenas um segmento pequeno pode estar não reconhecido de cada vez; novos bytes são bufferizados e enviados juntos quando chegar o ack ou quando um segmento completo estiver pronto. O <strong>silly window syndrome</strong> (Clark, 1982) — receptor que anuncia janela de 1 byte — é evitado pelo receptor: ele não anuncia atualizações pequenas, esperando ter ao menos metade do buffer ou um MSS disponível.</p>
+
+      <h3>6.5.6 Gerência de Timers</h3>
+      <p>O timer mais crítico é o <strong>RTO (Retransmission TimeOut)</strong>. Como o RTT de uma conexão TCP varia enormemente e de forma imprevisível, o RTO é calculado dinamicamente pelo algoritmo de <strong>Jacobson (1988)</strong>: mantém-se um <em>SRTT</em> (média exponencial do RTT, fator α=7/8) e um <em>RTTVAR</em> (variância do RTT, fator β=3/4); o RTO é SRTT + 4×RTTVAR. O algoritmo de <strong>Karn</strong> proíbe atualizar SRTT com base em acks de segmentos retransmitidos (ambiguidade: o ack é da transmissão original ou da retransmissão?). Em cada retransmissão, o RTO é dobrado (<em>exponential backoff</em>). Outros timers: o de <strong>persistência</strong> (evita deadlock de janela zero) e o de <strong>keepalive</strong> (detecta conexões meio-abertas, controverso).</p>
+
+      <h3>6.5.7 Controle de Congestionamento do TCP</h3>
+      <p>O TCP mantém uma <strong>janela de congestionamento (<em>cwnd</em>)</strong> além da janela de fluxo; o número de bytes não confirmados no cano é limitado ao mínimo dos dois. O algoritmo tem quatro fases:</p>
+      <ol>
+        <li><strong>Slow start</strong> — começa com cwnd pequena (≤4 segmentos); a cada ACK recebido, cwnd cresce em 1 MSS, dobrando a cada RTT (crescimento exponencial). "Slow" só em comparação ao esquema anterior que enviava a janela inteira de vez.</li>
+        <li><strong>Limiar (ssthresh)</strong> — quando cwnd cruza o limiar, passa ao modo aditivo.</li>
+        <li><strong>Aumento aditivo (congestion avoidance)</strong> — cwnd cresce ~1 MSS por RTT (linear).</li>
+        <li><strong>Redução multiplicativa</strong> — ao detectar perda:<br>
+          — <em>Timeout</em>: ssthresh = cwnd/2; cwnd = 1 MSS; reinicia slow start (TCP Tahoe).<br>
+          — <em>3 ACKs duplicados (fast retransmit)</em>: o segmento perdido é retransmitido imediatamente; ssthresh = cwnd/2; com <strong>fast recovery</strong> (TCP Reno), cwnd = ssthresh + 3 MSS e o ack clock continua, evitando slow start exceto quando um timeout ocorre.</li>
+      </ol>
+      <p>O padrão sawtooth resultante de TCP Reno é AIMD puro. Variantes modernas: <strong>TCP NewReno</strong> (RFC 3782) trata múltiplas perdas por janela; <strong>CUBIC TCP</strong> (Linux padrão) usa uma função cúbica do tempo desde a última perda para crescer mais rápido em redes de alto BDP; <strong>SACK</strong> (RFC 2883) permite ao receptor reportar intervalos de bytes recebidos fora de ordem, evitando retransmitir segmentos que já chegaram.</p>
+
+      <!-- Widget: Congestion Window Canvas -->
+      <div class="widget" id="cwndWidget">
+        <h4>Widget: Janela de Congestionamento TCP ao Longo do Tempo</h4>
+        <p>Clique nos botões para ver como a janela evolui com <em>slow start</em>, <em>aumento aditivo</em> e como reage a timeout ou 3 ACKs duplicados.</p>
+        <canvas id="cwndCanvas" width="800" height="280"></canvas>
+        <div class="cwnd-readout" id="cwndReadout">RTT: — | cwnd: — | ssthresh: —</div>
+        <div style="display:flex;gap:.75rem;flex-wrap:wrap;margin-top:.5rem;">
+          <button id="cwndRun">▶ Simular conexão normal</button>
+          <button id="cwndTimeout">Injetar timeout</button>
+          <button id="cwndDupAck">Injetar 3 dup-ACKs</button>
+          <button id="cwndReset">Reiniciar</button>
+        </div>
+        <div class="legend">
+          <span class="ss">Slow start</span>
+          <span class="ca">Aumento aditivo</span>
+          <span class="ssthresh">ssthresh</span>
+        </div>
+      </div>
+      <script>
+      (function(){
+        var canvas = document.getElementById('cwndCanvas');
+        var ctx = canvas.getContext('2d');
+        var readout = document.getElementById('cwndReadout');
+        var W = canvas.width, H = canvas.height;
+        var PAD = {top:20, right:20, bottom:40, left:48};
+        var MAX_RTT = 40, MAX_CWND = 40;
+
+        var state = { cwnd:1, ssthresh:32, rtt:0, phase:'ss', points:[], threshPoints:[] };
+
+        function reset(){
+          state = { cwnd:1, ssthresh:32, rtt:0, phase:'ss', points:[], threshPoints:[] };
+          render();
+          readout.textContent = 'RTT: — | cwnd: — | ssthresh: —';
+        }
+
+        function xOf(rtt){ return PAD.left + (rtt / MAX_RTT) * (W - PAD.left - PAD.right); }
+        function yOf(cwnd){ return PAD.top + (1 - Math.min(cwnd, MAX_CWND) / MAX_CWND) * (H - PAD.top - PAD.bottom); }
+
+        function render(){
+          ctx.clearRect(0, 0, W, H);
+          // grid
+          ctx.strokeStyle = '#2e3942'; ctx.lineWidth = 1;
+          for(var g=0; g<=MAX_CWND; g+=8){
+            ctx.beginPath(); ctx.moveTo(PAD.left, yOf(g)); ctx.lineTo(W-PAD.right, yOf(g)); ctx.stroke();
+          }
+          for(var r=0; r<=MAX_RTT; r+=4){
+            ctx.beginPath(); ctx.moveTo(xOf(r), PAD.top); ctx.lineTo(xOf(r), H-PAD.bottom); ctx.stroke();
+          }
+          // axes labels
+          ctx.fillStyle = '#9aa5ad'; ctx.font = '11px ui-monospace,Menlo,monospace'; ctx.textAlign = 'right';
+          for(var g=0; g<=MAX_CWND; g+=8){ ctx.fillText(g, PAD.left-6, yOf(g)+4); }
+          ctx.textAlign = 'center';
+          for(var r=0; r<=MAX_RTT; r+=4){ ctx.fillText(r, xOf(r), H-PAD.bottom+14); }
+          ctx.fillStyle='#9aa5ad'; ctx.font='12px Helvetica Neue,Arial,sans-serif'; ctx.textAlign='center';
+          ctx.fillText('RTT', W/2, H-2);
+          ctx.save(); ctx.translate(12, H/2); ctx.rotate(-Math.PI/2);
+          ctx.fillText('cwnd (segmentos)', 0, 0); ctx.restore();
+
+          // ssthresh line
+          if(state.threshPoints.length > 0){
+            ctx.strokeStyle = '#d9534f'; ctx.lineWidth = 1.5; ctx.setLineDash([4,4]);
+            ctx.beginPath();
+            state.threshPoints.forEach(function(p, i){
+              if(i===0) ctx.moveTo(xOf(p.rtt), yOf(p.thresh));
+              else ctx.lineTo(xOf(p.rtt), yOf(p.thresh));
+            });
+            ctx.stroke(); ctx.setLineDash([]);
+          }
+
+          // cwnd path
+          if(state.points.length < 2) return;
+          ctx.lineWidth = 2.5;
+          for(var i=1; i<state.points.length; i++){
+            var a=state.points[i-1], b=state.points[i];
+            ctx.strokeStyle = (a.phase==='ss') ? '#4fb3a9' : '#e0a458';
+            if(a.event==='timeout'||a.event==='dupack'){ ctx.strokeStyle='#d9534f'; }
+            ctx.beginPath(); ctx.moveTo(xOf(a.rtt), yOf(a.cwnd)); ctx.lineTo(xOf(b.rtt), yOf(b.cwnd)); ctx.stroke();
+          }
+          // dots for events
+          state.points.forEach(function(p){
+            if(p.event){
+              ctx.fillStyle = p.event==='timeout' ? '#d9534f' : '#e0a458';
+              ctx.beginPath(); ctx.arc(xOf(p.rtt), yOf(p.cwnd), 5, 0, 2*Math.PI); ctx.fill();
+            }
+          });
+        }
+
+        function step(){
+          if(state.rtt >= MAX_RTT - 1) return false;
+          var prev = state.cwnd;
+          if(state.phase === 'ss'){
+            state.cwnd = Math.min(state.cwnd * 2, state.ssthresh);
+            if(state.cwnd >= state.ssthresh) state.phase = 'ca';
+          } else {
+            state.cwnd += 1;
+          }
+          state.cwnd = Math.min(state.cwnd, MAX_CWND);
+          state.rtt++;
+          state.points.push({rtt:state.rtt, cwnd:state.cwnd, phase:state.phase});
+          state.threshPoints.push({rtt:state.rtt, thresh:state.ssthresh});
+          readout.textContent = 'RTT: '+state.rtt+' | cwnd: '+state.cwnd+' MSS | ssthresh: '+state.ssthresh+' MSS';
+          return true;
+        }
+
+        function injectTimeout(){
+          if(state.rtt >= MAX_RTT-2) return;
+          state.ssthresh = Math.max(Math.floor(state.cwnd/2), 2);
+          state.cwnd = 1; state.phase = 'ss';
+          state.rtt++;
+          state.points.push({rtt:state.rtt, cwnd:state.cwnd, phase:'ss', event:'timeout'});
+          state.threshPoints.push({rtt:state.rtt, thresh:state.ssthresh});
+          readout.textContent = 'TIMEOUT! ssthresh → '+state.ssthresh+' | cwnd → 1 | RTT: '+state.rtt;
+          render();
+        }
+
+        function injectDupAck(){
+          if(state.rtt >= MAX_RTT-2) return;
+          state.ssthresh = Math.max(Math.floor(state.cwnd/2), 2);
+          state.cwnd = state.ssthresh; state.phase = 'ca';
+          state.rtt++;
+          state.points.push({rtt:state.rtt, cwnd:state.cwnd, phase:'ca', event:'dupack'});
+          state.threshPoints.push({rtt:state.rtt, thresh:state.ssthresh});
+          readout.textContent = '3 dup-ACKs! Fast recovery → cwnd: '+state.cwnd+' | ssthresh: '+state.ssthresh+' | RTT: '+state.rtt;
+          render();
+        }
+
+        var running = false, timer = null;
+        document.getElementById('cwndRun').addEventListener('click', function(){
+          if(running){ clearInterval(timer); running=false; this.textContent='▶ Continuar'; return; }
+          running=true; this.textContent='⏸ Pausar';
+          timer = setInterval(function(){
+            if(!step()){ clearInterval(timer); running=false; document.getElementById('cwndRun').textContent='▶ Simular conexão normal'; }
+            render();
+          }, 120);
+        });
+        document.getElementById('cwndTimeout').addEventListener('click', function(){ clearInterval(timer); running=false; document.getElementById('cwndRun').textContent='▶ Continuar'; injectTimeout(); });
+        document.getElementById('cwndDupAck').addEventListener('click', function(){ clearInterval(timer); running=false; document.getElementById('cwndRun').textContent='▶ Continuar'; injectDupAck(); });
+        document.getElementById('cwndReset').addEventListener('click', function(){ clearInterval(timer); running=false; document.getElementById('cwndRun').textContent='▶ Simular conexão normal'; reset(); });
+
+        // init
+        state.points.push({rtt:0, cwnd:1, phase:'ss'});
+        state.threshPoints.push({rtt:0, thresh:state.ssthresh});
+        render();
+      })();
+      </script>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §6.5 (pp. 552–581)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>6.6 Questões de Desempenho</h2>
+      <p>Desempenho em redes de computadores é mais arte do que ciência. A seção 6.6 trata de como medem-se e melhoram-se as métricas observadas pelas aplicações — e não apenas a capacidade bruta dos enlaces.</p>
+
+      <h3>6.6.1 Problemas de Desempenho em Redes</h3>
+      <p>Problemas de desempenho surgem de <strong>sobrecargas temporárias</strong> (congestionamento) ou <strong>desequilíbrios estruturais de recursos</strong> (p. ex. uma linha de 1 Gbps conectada a um PC que não consegue processar os pacotes à velocidade de chegada). Uma terceira fonte são sobrecargas <strong>síncronas</strong>: se um segmento mal endereçado for enviado em broadcast para 1.000 hosts, cada um pode gerar uma mensagem de erro, criando uma <em>broadcast storm</em> que paralisa a rede. Outra causa clássica é o timeout mal ajustado: curto demais gera retransmissões desnecessárias; longo demais atrasa a recuperação de perdas reais.</p>
+
+      <h3>6.6.2 Medição de Desempenho de Redes</h3>
+      <p>Medir rede tem armadilhas sérias. Regras de ouro (Mogul, 1993):</p>
+      <ul>
+        <li><strong>Amostras grandes</strong>: repetir 10⁶ vezes e calcular a média — efeitos de arranque são diluídos.</li>
+        <li><strong>Amostras representativas</strong>: medir em horários e cargas variados; congestionamento às 11h ≠ congestionamento ao meio-dia.</li>
+        <li><strong>Cache invalida resultados</strong>: buscar uma página DNS na segunda vez retorna do cache local; a medida é inútil para a pergunta sobre o tempo de rede.</li>
+        <li><strong>Nada inesperado em execução</strong>: backup automático às 3h pode ser justamente quando você julga que a rede está quieta.</li>
+        <li><strong>Relógio grosseiro</strong>: um timer de 1 ms pode retornar 0 ou 1 para um evento de 300 µs. Repetir N vezes e somar resolve.</li>
+        <li><strong>Não extrapole linearmente</strong>: atrasos de fila crescem como 1/(1−ρ) e disparam quando ρ → 1.</li>
+      </ul>
+
+      <h3>6.6.3 Projeto de Host para Redes Rápidas</h3>
+      <p>Em redes rápidas, o gargalo quase sempre está no host, não no enlace. Princípios:</p>
+      <ul>
+        <li><strong>Velocidade do host é mais importante que a da rede</strong>: dobrar a CPU frequentemente dobra o throughput; dobrar a largura de banda do enlace pode ter efeito zero se o bottleneck for processamento.</li>
+        <li><strong>Reduzir número de pacotes reduz overhead</strong>: cada pacote causa um interrupt e uso de cache; N vezes menos pacotes → N vezes menos overhead de CPU.</li>
+        <li><strong>Minimizar cópias</strong>: um pacote entrante pode ser copiado 3–4 vezes (NIC → buffer de kernel → buffer de rede → buffer de transporte → processo). Implementar TCP/IP juntos (<em>header prediction</em>) elimina uma cópia; combinar checksum com cópia de dados é outra otimização clássica.</li>
+        <li><strong>Minimizar trocas de contexto</strong>: cada trap ao kernel e volta ao userspace (e cada troca de processo) desperdiça centenas de nanossegundos. Protocolos devem acumular dados antes de acordar a aplicação.</li>
+        <li><strong>Evitar congestionamento é melhor do que se recuperar dele</strong>: pacotes perdidos consomem largura de banda e o tempo de recuperação reduz o goodput.</li>
+      </ul>
+
+      <h3>6.6.4 Processamento Rápido de Segmentos</h3>
+      <p>A técnica central é o <strong>caminho rápido (fast path)</strong>: no estado ESTABLISHED, a esmagadora maioria dos segmentos é um segmento de dados normal com os campos esperados. O código TCP mantém um <em>prototype header</em> para a conexão; ao chegar um segmento, verifica-se em poucas instruções se tudo é normal; se sim, o <strong>header prediction</strong> copia os dados diretamente ao buffer do usuário calculando o checksum no mesmo passo. Apenas segmentos anômalos (flags raras, fora de ordem, FIN) passam pelo caminho lento completo. Com todas as otimizações, TCP/IP pode rodar a 90% da velocidade de uma cópia local de memória.</p>
+
+      <h3>6.6.5 Compressão de Cabeçalho</h3>
+      <p>Em enlaces de baixa largura de banda (sem fio, satélite), o overhead dos cabeçalhos de protocolo pode dominar. O VoIP sobre IPv4+UDP+RTP usa 40 bytes de cabeçalho para 20 bytes de payload de áudio — mais de metade do pacote é overhead. O algoritmo de <strong>Van Jacobson (1990)</strong> comprime cabeçalhos TCP/IP para 3 bytes explorando o fato de que a maioria dos campos não muda entre segmentos consecutivos (basta transmitir o <em>delta</em>). A versão moderna, <strong>ROHC (Robust Header Compression)</strong>, definida na RFC 5795, opera em perfis IP/UDP/RTP e comprime de 40 bytes para 1–3 bytes, tolerando perdas de pacotes.</p>
+
+      <h3>6.6.6 Protocolos para Redes Longas e Gordas (<em>Long Fat Networks</em>)</h3>
+      <p>Redes com alto <strong>produto banda-atraso (bandwidth-delay product)</strong> = banda × RTT (em bits) têm o "cano" cheio de muitos bits em trânsito. Cinco problemas surgem ao escalar protocolos para essas redes:</p>
+      <ol>
+        <li><strong>Números de sequência se esgotam</strong>: a 1 Gbps, os 32 bits do TCP são percorridos em ~34 s, bem abaixo dos 120 s de vida máxima de um pacote. Solução: PAWS (timestamps como extensão de sequência, RFC 1323) e janelas escaladas até 2³⁰.</li>
+        <li><strong>Janela de fluxo precisa ser maior que o BDP</strong>: uma linha transcontinental de 1 Gbps com RTT=40 ms tem BDP = 40 Mbit = 5 MB; a janela padrão TCP de 64 KB seria apenas 1,3% da capacidade. A opção <em>window scale</em> resolve.</li>
+        <li><strong>Go-Back-N fica ineficiente</strong>: com BDP de 5 MB, um erro obriga a retransmitir megabytes inteiros de pacotes que chegaram corretamente. Selective Repeat/SACK são necessários.</li>
+        <li><strong>Redes longas são limitadas pelo atraso, não pela banda</strong>: a 1 Gbps, o RTT de 40 ms domina completamente o tempo de transferência de arquivos pequenos — aumentar a banda não adianta.</li>
+        <li><strong>Protocolos simples devem prevalecer</strong>: "design for speed, not for bandwidth optimization" — o IPv6 foi projetado com esse princípio; cabeçalhos com poucos campos, alinhados a palavras de 64 bits.</li>
+      </ol>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §6.6 (pp. 582–598)</p>
+    </section>
+
+    <section class="content-section">
+      <h2>6.7 Redes Tolerantes a Atrasos (DTN)</h2>
+      <p>TCP e todos os protocolos de transporte convencionais assumem que existe um caminho fim a fim continuamente disponível entre emissor e receptor. Essa premissa falha em inúmeras situações: satélites LEO em órbita, submarinos, sensores ambientais remotos, redes em zonas de desastre, planetas a minutos de distância de sinal. Nessas redes, a conectividade é <em>intermitente</em> — enlaces aparecem e desaparecem. Um pacote TCP sem um caminho fim a fim simplesmente não chega. A solução é uma arquitetura radicalmente diferente: as <strong>DTN (Delay-Tolerant Networks)</strong>, também chamadas de <em>Disruption-Tolerant Networks</em>.</p>
+
+      <h3>6.7.1 Arquitetura DTN</h3>
+      <p>A DTN substitui o modelo "roteamento e encaminhamento de pacotes em tempo real" pelo modelo <strong><em>store-carry-forward</em></strong> (armazenar, carregar e encaminhar): os nós armazenam as mensagens em persistente (disco ou flash), aguardam até que um enlace para o próximo nó esteja disponível (<em>contact</em>) e então as encaminham. A unidade de dados é chamada <strong>bundle</strong> (não segmento nem pacote). A arquitetura foi especificada na RFC 4838, depois de pesquisa iniciada no IETF em 2002, motivada por redes espaciais (Kevin Fall, 2003). Aplicações além do espaço incluem transferência de grandes conjuntos de dados científicos usando banda off-peak em fusos horários diferentes — estudos mostram que o modelo DTN pode dobrar a capacidade efetiva de uma rede comparado ao modelo TCP fim a fim em cenários de transmissão em horários de baixa utilização.</p>
+
+      <h3>6.7.2 O Protocolo Bundle</h3>
+      <p>O <strong>Bundle Protocol</strong> (RFC 5050) é a peça central da pilha DTN. Ele roda <em>acima</em> do TCP/IP (ou de outros transportes) em cada enlace, usando <em>camadas de convergência (convergence layers)</em> para se adaptar a qualquer transporte subadjacente — TCP/IP entre dois roteadores terrestres, um protocolo de erro-correção entre Terra e satélite, um protocolo ultraleve em redes de sensores. O formato da mensagem bundle contém: um bloco primário (versão, flags, destinos, custódio, criação, lifetime, dicionário) e um bloco de payload. Destaques de projeto:</p>
+      <ul>
+        <li><strong>Endereços do tipo URL</strong>: como <code>dtn://satellite.mission/data</code>, independentes de IP — permitem roteamento a nível de aplicação (analogia com e-mail).</li>
+        <li><strong>Custodian</strong>: um identificador para o nó responsável pela entrega do bundle. Em DTNs, o nó-fonte pode perder conectividade antes de saber se o dado foi entregue; a <em>custódia</em> pode ser transferida para um nó intermediário, que assume a responsabilidade de entregar o bundle ao destino — mecanismo impossível no TCP, onde apenas o remetente retransmite.</li>
+        <li><strong>Lifetime</strong>: quando um bundle expira, ele é descartado. Nós DTN precisam de relógios razoavelmente sincronizados.</li>
+        <li><strong>Roteamento baseado em contatos</strong>: quando os contatos são previsíveis (satélite em órbita), a agenda de contatos é usada para planejar o caminho do bundle; quando são imprevisíveis (buses, celulares), técnicas de cópia epidêmica (enviar para múltiplos nós na esperança de que algum chegue) são usadas.</li>
+      </ul>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §6.7 (pp. 599–608)</p>
+    </section>
+
+    <section class="conclusion">
+      <h2>Conclusão</h2>
+      <p>A camada de transporte é a fronteira entre a infraestrutura de rede (que opera em roteadores) e o código que roda nos hosts dos usuários. Ela permite que aplicações ignorem a complexidade da rede subjacente ao prover dois contratos simples: o <strong>UDP</strong> — entrega não confiável, sem conexão, com overhead mínimo (8 bytes de cabeçalho), ideal quando a aplicação controla o fluxo e o timing; e o <strong>TCP</strong> — fluxo de bytes confiável, ordenado e orientado a conexão, com controle de fluxo e de congestionamento embutidos.</p>
+      <p>O three-way handshake e o uso de números de sequência iniciais pseudoaleatórios protegem contra duplicados atrasados e ataques de sessão forjada. O controle de congestionamento AIMD (slow start + aumento aditivo + redução multiplicativa) faz com que o TCP convirja para um ponto justo e eficiente de uso da banda, sendo esse comportamento a principal razão pela qual a Internet não colapsou mesmo com tráfego mil vezes maior do que nos anos 1980. Questões de desempenho mostram que, em redes rápidas, o bottleneck está quase sempre no processamento do host — número de cópias de dados, troca de contexto, overhead por segmento — e não na largura de banda do enlace. Finalmente, as DTN mostram que quando a premissa de conectividade fim a fim falha, um modelo completamente diferente de transporte (<em>store-carry-forward</em> com bundles e custódia) é necessário.</p>
+    </section>
+
+    <section class="exercises">
+      <h2>Exercícios</h2>
+
+      <div class="quiz" data-quiz>
+        <p class="question">1. Por que o three-way handshake usa três mensagens em vez de duas?</p>
+        <ul class="options">
+          <li><button>Para aumentar a latência de estabelecimento de conexão.</button></li>
+          <li><button data-correct>Para que cada lado confirme o número de sequência inicial do outro, rejeitando duplicados atrasados.</button></li>
+          <li><button>Porque o IP não garante entrega das duas primeiras mensagens.</button></li>
+          <li><button>Para que o servidor possa recusar conexões de clientes desconhecidos.</button></li>
+        </ul>
+        <div class="explanation">Com apenas dois passos (CR → ACK), um CONNECTION REQUEST atrasado que ressurge da rede seria aceito como novo, repetindo a transação. A terceira mensagem obriga o iniciador a confirmar o seq escolhido pelo servidor; se o CR é um duplicado, o iniciador rejeita — nenhuma dupleta acidental pode completar as três vias.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">2. Qual das afirmações sobre o problema dos dois exércitos é correta?</p>
+        <ul class="options">
+          <li><button>O problema pode ser resolvido com quatro mensagens de handshake.</button></li>
+          <li><button>O TCP resolve completamente o problema usando TIME-WAIT.</button></li>
+          <li><button data-correct>Nenhum protocolo resolve o problema em um canal não confiável; a última mensagem sempre pode ser perdida.</button></li>
+          <li><button>O problema não se aplica à desconexão TCP porque os dados já foram entregues.</button></li>
+        </ul>
+        <div class="explanation">Por mais handshakes que se adicionem, sempre existirá uma última mensagem cuja chegada o emissor não pode confirmar. O TCP contorna isso com timers: se o ACK final se perde, o TIME-WAIT garante que a conexão seja encerrada de qualquer forma após 2T.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">3. Um host TCP tem cwnd = 32 MSS e ssthresh = 16 MSS. Qual é a fase atual e o que acontece no próximo RTT?</p>
+        <ul class="options">
+          <li><button>Slow start; cwnd dobra para 64 MSS.</button></li>
+          <li><button data-correct>Congestion avoidance (aumento aditivo); cwnd cresce para 33 MSS.</button></li>
+          <li><button>Slow start; cwnd cresce para 33 MSS porque atingiu o limiar.</button></li>
+          <li><button>Fast recovery; cwnd permanece em 32 MSS.</button></li>
+        </ul>
+        <div class="explanation">cwnd (32) > ssthresh (16), portanto a conexão está na fase de aumento aditivo (congestion avoidance). A cada RTT, cwnd cresce em ~1 MSS, passando para 33 MSS. Se cwnd estivesse abaixo de ssthresh, estaria em slow start (crescimento exponencial).</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">4. Qual é a diferença entre a reação do TCP a um timeout e a 3 ACKs duplicados?</p>
+        <ul class="options">
+          <li><button>Não há diferença; ambos reiniciam cwnd para 1 MSS.</button></li>
+          <li><button>3 dup-ACKs são mais graves; reiniciam cwnd para 1 MSS e ignoram o ssthresh.</button></li>
+          <li><button data-correct>Timeout: cwnd → 1 MSS e reinicia slow start. 3 dup-ACKs (fast retransmit): cwnd → ssthresh via fast recovery, evitando slow start.</button></li>
+          <li><button>Timeout: cwnd reduz pela metade. 3 dup-ACKs: cwnd vai para zero.</button></li>
+        </ul>
+        <div class="explanation">O timeout é o sinal mais grave (rede potencialmente severamente congestionada): ssthresh = cwnd/2 e cwnd = 1 MSS — slow start recomeça do zero. Três ACKs duplicados indicam que a rede ainda está funcionando (outros pacotes chegaram): o segmento é retransmitido imediatamente (fast retransmit) e o fast recovery mantém o ack clock ativo, continuando de cwnd = ssthresh sem passar por slow start.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">5. Explique a convergência AIMD à justiça: por que a lei "aumento aditivo / redução multiplicativa" converge para o ponto justo+eficiente enquanto as outras combinações (AIAD, MIMD) não convergem?</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">
+          <p>O argumento gráfico de Chiu e Jain (1989): no espaço bidimensional (banda-fluxo1, banda-fluxo2), a <em>linha de justiça</em> é a diagonal (b1=b2) e a <em>linha de eficiência</em> é b1+b2=C. O ponto ótimo é a interseção.</p>
+          <ul>
+            <li><strong>AIMD</strong>: o aumento aditivo move o ponto operacional em direção à diagonal com ângulo 45°; a redução multiplicativa o move em direção à origem. A combinação traça vetores em zigue-zague que convergem para a interseção — <em>sempre</em>, independente do ponto inicial.</li>
+            <li><strong>AIAD</strong>: tanto subida quanto descida são paralelas à diagonal → o ponto oscila na mesma distância da diagonal, sem convergir para ela.</li>
+            <li><strong>MIMD</strong>: a descida multiplicativa aponta para a origem (ângulo variável), mas a subida multiplicativa também aponta para longe da origem — o ponto se afasta da diagonal.</li>
+            <li><strong>MIAD</strong> (multiplicativa ↑, aditiva ↓): diverge do ótimo.</li>
+          </ul>
+          <p>Conclusão: AIMD é a única combinação que garante convergência simultânea à justiça e à eficiência com feedback binário.</p>
+        </div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">6. Qual afirmação sobre o UDP está correta?</p>
+        <ul class="options">
+          <li><button>O UDP garante entrega se o checksum estiver habilitado.</button></li>
+          <li><button>O UDP não usa portas; a demultiplexação é feita por endereço IP.</button></li>
+          <li><button data-correct>O UDP fornece multiplexação via portas e detecção de erro opcional, mas nenhum controle de fluxo ou retransmissão.</button></li>
+          <li><button>O UDP é mais confiável que o TCP em redes sem fio porque não tem congestionamento.</button></li>
+        </ul>
+        <div class="explanation">O UDP adiciona apenas portas (multiplexação entre processos) e um checksum opcional sobre o IP cru. Não há controle de fluxo, congestionamento nem retransmissão — tudo isso é responsabilidade da aplicação. Isso o torna ideal para DNS, VoIP e jogos em tempo real, não "mais confiável".</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">7. Por que o síndrome da janela tola (silly window syndrome) degrada o desempenho do TCP e quais são as soluções de Nagle e Clark?</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">
+          <p><strong>O problema</strong>: o receptor lê dados 1 byte por vez e anuncia janela de 1 byte → o emissor envia segmentos de 1 byte com 40 bytes de overhead (cabeçalho TCP+IP) → eficiência de ~2,4%.</p>
+          <p><strong>Nagle (lado emissor)</strong>: apenas um segmento pequeno pode estar não confirmado de cada vez. Novos bytes são bufferizados; o buffer é enviado quando chegar o ACK pendente ou quando houver um MSS completo. Resolve quando o emissor gera os dados byte a byte.</p>
+          <p><strong>Clark (lado receptor)</strong>: o receptor não anuncia atualizações de janela pequenas. Só atualiza quando pode aceitar ao menos um MSS ou quando seu buffer está ao menos metade vazio. Resolve quando o receptor consome os dados byte a byte.</p>
+          <p>As duas soluções são complementares e podem coexistir.</p>
+        </div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">8. Uma linha de 1 Gbps transcontinental tem RTT = 40 ms. Qual é o produto banda-atraso e qual deve ser o tamanho mínimo da janela TCP para utilizar a linha plenamente?</p>
+        <ul class="options">
+          <li><button>400 KB; janela de 64 KB é suficiente.</button></li>
+          <li><button data-correct>5 MB; são necessárias a opção window scale e janelas maiores que 64 KB.</button></li>
+          <li><button>40 Mbit = 5 MB; a janela padrão de 64 KB cobre o necessário.</button></li>
+          <li><button>64 KB; o tamanho da janela TCP é sempre suficiente em redes modernas.</button></li>
+        </ul>
+        <div class="explanation">BDP = 10⁹ bps × 0,04 s = 40 Mbit = 5 MB. A janela padrão TCP (campo de 16 bits) cobre no máximo 64 KB — apenas 1,3% do cano. A opção <em>window scale</em> (RFC 1323) permite escalar até 2³⁰ bytes, resolvendo o problema. Sem ela, a linha ficaria praticamente ociosa.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">9. Quando o UDP é a escolha correta em vez do TCP? Dê três exemplos e justifique cada um.</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">
+          <ul>
+            <li><strong>DNS</strong>: consultas são requisição-resposta de uma única mensagem. Não há sentido em estabelecer uma conexão (três mensagens de handshake) para trocar duas. Se a resposta não chega, o cliente repete a consulta — isso é retransmissão suficiente.</li>
+            <li><strong>VoIP / videoconferência</strong>: um pacote de áudio atrasado demais (> 150 ms) é inútil. A retransmissão TCP seria tarde demais; é preferível perder o pacote e aplicar interpolação. O controle de congestionamento TCP também causaria stutter inaceitável.</li>
+            <li><strong>Jogos online em tempo real</strong>: posições de jogadores são atualizações frequentes e pequenas. Um estado desatualizado é descartado de qualquer forma quando chega o próximo; garantir a entrega em ordem (TCP) só introduziria atrasos. O desenvolvedor implementa a sequência no nível da aplicação.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">10. O que diferencia uma DTN de uma rede TCP/IP convencional em termos de arquitetura de transporte?</p>
+        <ul class="options">
+          <li><button>DTNs usam UDP em vez de TCP para tolerar atrasos maiores.</button></li>
+          <li><button>DTNs exigem que todos os nós estejam sempre conectados via satélite.</button></li>
+          <li><button data-correct>DTNs usam store-carry-forward com bundles: dados são armazenados em nós intermediários até que um enlace fique disponível, sem exigir caminho fim a fim contínuo.</button></li>
+          <li><button>DTNs são apenas TCP com timeouts maiores para links de satélite.</button></li>
+        </ul>
+        <div class="explanation">TCP assume conectividade fim a fim contínua. Em uma DTN, o caminho pode nunca existir ao mesmo tempo — um satélite só passa sobre uma estação em janelas de minutos. O Bundle Protocol armazena as mensagens (bundles) em disco em cada nó e as encaminha quando um enlace (contato) se torna disponível, com transferência de custódia para garantir responsabilidade pela entrega.</div>
+      </div>
+    </section>
+
+    <section class="bibliography">
+      <h2>Bibliografia</h2>
+      <ul>
+        <li>Tanenbaum, A. S. &amp; Wetherall, D. J. <em>Computer Networks</em>, 5ª ed. Pearson, 2011. Capítulo 6 (pp. 495–610). — Fonte primária deste resumo.</li>
+        <li>Postel, J. <em>Transmission Control Protocol</em>. RFC 793, IETF, set. 1981. Disponível em: <a href="https://datatracker.ietf.org/doc/html/rfc793" target="_blank">https://datatracker.ietf.org/doc/html/rfc793</a></li>
+        <li>Postel, J. <em>User Datagram Protocol</em>. RFC 768, IETF, ago. 1980. Disponível em: <a href="https://datatracker.ietf.org/doc/html/rfc768" target="_blank">https://datatracker.ietf.org/doc/html/rfc768</a></li>
+        <li>Allman, M.; Paxson, V.; Stevens, W. <em>TCP Congestion Control</em>. RFC 2581, IETF, 1999. Disponível em: <a href="https://datatracker.ietf.org/doc/html/rfc2581" target="_blank">https://datatracker.ietf.org/doc/html/rfc2581</a></li>
+        <li>Kurose, J. F. &amp; Ross, K. W. <em>Computer Networking: A Top-Down Approach</em>, 8ª ed. Pearson, 2021. Capítulo 3 — The Transport Layer. Apresentação alternativa com ênfases diferentes em controle de congestionamento.</li>
+        <li>Fall, K. <em>A Delay-Tolerant Network Architecture for Challenged Internets</em>. SIGCOMM 2003. Disponível em: <a href="https://dl.acm.org/doi/10.1145/863955.863960" target="_blank">https://dl.acm.org/doi/10.1145/863955.863960</a></li>
+      </ul>
+    </section>
+    <nav class="chapter-nav">
+      <a href="cap5.html">← Capítulo anterior</a>
+      <a href="cap7.html">Próximo capítulo →</a>
+    </nav>
+  </main>
+  <script src="../assets/widgets.js"></script>
+</body>
+</html>
