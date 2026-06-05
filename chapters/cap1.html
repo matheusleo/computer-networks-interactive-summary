@@ -29,6 +29,13 @@
     .switch-network .node.active { background: var(--accent); color: #08211e; border-color: var(--accent); box-shadow: 0 0 12px var(--accent); }
     .switch-network .link { width: 2.6rem; height: 4px; background: var(--border); border-radius: 2px; transition: background .2s; }
     .switch-network .link.active { background: var(--accent-2); }
+    .switch-network .link.broken { background: #c0392b; position: relative; }
+    .switch-network .link.broken::after { content: '✕'; position: absolute; top: -1rem; left: 50%; transform: translateX(-50%); font-size: .75rem; color: #c0392b; }
+    /* Encapsulamento PDU */
+    .encap-pdu { display: flex; gap: 2px; align-items: center; flex-wrap: wrap; min-height: 2.4rem; }
+    .encap-pdu .hdr { padding: .25rem .45rem; border-radius: 4px; font-size: .82rem; font-family: 'Helvetica Neue', Arial, sans-serif; font-weight: bold; border: 1px solid var(--border); }
+    .encap-pdu .msg { padding: .25rem .6rem; background: var(--accent); color: #08211e; border-radius: 4px; font-size: .82rem; font-family: 'Helvetica Neue', Arial, sans-serif; font-weight: bold; }
+    .encap-pdu .trl { padding: .25rem .45rem; border-radius: 4px; font-size: .82rem; font-family: 'Helvetica Neue', Arial, sans-serif; font-weight: bold; border: 1px solid var(--border); }
   </style>
 </head>
 <body>
@@ -76,6 +83,8 @@
       <h3>1.2.5 Inter-redes (internetworks)</h3>
       <p>Conectar redes distintas — com hardware e software diferentes — forma uma <strong>inter-rede (internetwork ou internet)</strong>, em minúsculo, em contraste com a <strong>Internet</strong> mundial (uma internet específica). Duas regras práticas: se organizações diferentes pagaram e mantêm partes distintas, é uma inter-rede; se a tecnologia difere em partes diferentes (broadcast × ponto-a-ponto, cabeado × sem fio), provavelmente também. A máquina que conecta duas redes, fazendo a tradução necessária, é um <strong>gateway</strong>, classificado pela camada em que opera. O nível "ideal" para isso costuma ser a camada de rede, e um <strong>roteador</strong> é o gateway que comuta pacotes nessa camada.</p>
 
+      <p>Vale fixar a distinção tipográfica: <strong>internet</strong> (minúsculo) é o conceito genérico — qualquer conjunto de redes heterogêneas interligadas por gateways; <strong>Internet</strong> (maiúsculo) é a instância específica e global que conhecemos. A cola que torna possível conectar redes com tecnologias completamente distintas é o protocolo da <strong>camada de rede</strong> (o IP, no caso da Internet), que oferece uma abstração uniforme de entrega de pacotes independentemente do meio físico subjacente. Essa ideia reaparece no §1.4 ao comparar OSI e TCP/IP.</p>
+
       <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §1.2 (pp. 17–29)</p>
     </section>
 
@@ -89,8 +98,12 @@
       <h3>1.3.2 Questões de projeto das camadas</h3>
       <p>Várias questões recorrem em todas as camadas: <strong>confiabilidade</strong> (operar corretamente apesar de componentes não confiáveis) via <strong>detecção</strong> e <strong>correção de erros</strong> com redundância; <strong>roteamento</strong> (achar caminhos funcionais, contornando enlaces quebrados); <strong>evolução</strong>, tratada com <em>layering</em> e <strong>endereçamento/nomeação</strong> para identificar emissores e receptores; <strong>internetworking</strong> (lidar com ordenação e tamanhos máximos de mensagem diferentes via fragmentação/remontagem); <strong>escalabilidade</strong> (continuar funcionando ao crescer); <strong>alocação de recursos</strong>, frequentemente por <strong>multiplexação estatística</strong> (compartilhar banda conforme a demanda); <strong>controle de fluxo</strong> (evitar que um emissor rápido afogue um receptor lento); combate ao <strong>congestionamento</strong>; <strong>qualidade de serviço (QoS)</strong> para tráfego em tempo real; e <strong>segurança</strong> — confidencialidade, autenticação e integridade.</p>
 
+      <p>Para tornar concretas essas abstrações, o livro dá dois exemplos (p. 34). <strong>Roteamento dinâmico:</strong> se o enlace direto Londres–Roma estiver congestionado ou quebrado, o algoritmo de roteamento pode desviar os pacotes por Paris — a rede reconfigura-se em torno da falha sem intervenção humana, ilustrando a robustez da comutação por pacotes. <strong>Multiplexação estatística:</strong> em vez de reservar uma fração fixa de banda para cada fluxo (como no circuito), os recursos são compartilhados conforme a demanda de curto prazo — quem tem dados a enviar ocupa a banda; quem está silencioso não "desperdiça" capacidade. Isso aumenta a eficiência média da rede, a custo de não garantir largura de banda mínima instantânea.</p>
+
       <h3>1.3.3 Serviço orientado a conexão vs. não orientado a conexão</h3>
       <p>Uma camada pode oferecer dois tipos de serviço. O <strong>serviço orientado a conexão (connection-oriented)</strong> é modelado no sistema telefônico: estabelece-se a conexão, usa-se e libera-se; funciona como um "tubo" que normalmente preserva a ordem dos bits, podendo haver <strong>negociação</strong> de parâmetros e um <strong>circuito</strong> com recursos reservados. O <strong>serviço não orientado a conexão (connectionless)</strong> é modelado no sistema postal: cada mensagem (pacote) carrega o endereço completo e é roteada independentemente — quando os nós intermediários recebem a mensagem inteira antes de repassá-la, chama-se <strong>store-and-forward</strong>; quando começam a repassar antes de receber tudo, <strong>cut-through</strong>. Cada serviço pode ser confiável (com confirmação/acknowledgement) ou não. A figura dos seis tipos de serviço resume as combinações: fluxo de mensagens confiável, fluxo de bytes confiável, conexão não confiável (VoIP), <strong>datagrama</strong> não confiável (spam), datagrama confirmado (SMS) e <strong>request-reply</strong> (consulta a banco de dados). Serviços confiáveis acrescentam overhead/atraso; por isso aplicações de tempo real muitas vezes preferem datagrama não confiável.</p>
+
+      <p>A convivência de serviços não confiáveis com confiáveis não é descuido de projeto — é uma escolha deliberada (pp. 36–37). A <strong>Ethernet</strong>, por exemplo, opera em regime <em>best-effort</em>: ela não garante entrega, e frames corrompidos ou descartados por congestionamento simplesmente desaparecem. Adicionar confirmações (ACKs) e retransmissões introduz overhead e, sobretudo, <strong>atraso imprevisível</strong>. Para aplicações de <strong>tempo real</strong> — voz sobre IP, videoconferência, jogos online — perder um pacote ocasional é muito menos perturbador do que um atraso de centenas de milissegundos causado por retransmissões. Por isso o datagrama não confiável persiste como tipo de serviço válido. Essa tensão entre confiabilidade e latência reaparece diretamente no Cap. 6, quando o TCP (confiável) é contrastado com o UDP (não confiável) na camada de transporte.</p>
 
       <h3>1.3.4 Primitivas de serviço</h3>
       <p>Um serviço é formalmente especificado por um conjunto de <strong>primitivas (primitives)</strong> — operações disponíveis aos processos usuários, normalmente implementadas como chamadas de sistema. Para um serviço orientado a conexão mínimo, as seis primitivas típicas (uma versão simplificada da interface de sockets de Berkeley) são: <code>LISTEN</code> (aguardar conexão), <code>CONNECT</code> (estabelecer conexão), <code>ACCEPT</code> (aceitar conexão), <code>RECEIVE</code> (aguardar mensagem), <code>SEND</code> (enviar mensagem) e <code>DISCONNECT</code> (encerrar). A interação cliente-servidor usando datagramas confirmados percorre essas primitivas em sequência (connect → accept → request → reply → disconnect).</p>
@@ -99,6 +112,21 @@
       <p>Serviços e protocolos são conceitos <strong>distintos</strong> — uma confusão comum. Um <strong>serviço</strong> é o conjunto de operações que uma camada oferece à camada acima (relaciona-se à <em>interface</em> entre camadas; análogo a um tipo abstrato de dados, define <em>o quê</em>, não <em>como</em>). Um <strong>protocolo</strong> é o conjunto de regras sobre formato e significado dos pacotes trocados entre peers (relaciona-se à <em>implementação</em>; não é visível ao usuário do serviço). As entidades podem mudar o protocolo livremente, desde que o serviço visível não mude — serviço e protocolo são desacoplados. Projetos antigos que confundiam os dois (com uma primitiva <code>SEND PACKET</code> entregando um pacote já montado) são hoje considerados um erro grave.</p>
 
       <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §1.3 (pp. 29–41)</p>
+
+      <div class="widget" id="encap-widget">
+        <h4>Encapsulamento de cabeçalhos (Fig. 1-15)</h4>
+        <p>Acompanhe como uma mensagem <strong>M</strong> ganha um cabeçalho (H) em cada descida de camada — e como eles são removidos na subida. Clique em "Descer ▼" para avançar uma camada por vez.</p>
+        <div style="display:flex;gap:.5rem;margin-bottom:.75rem;flex-wrap:wrap;">
+          <button id="encap-down">Descer ▼</button>
+          <button id="encap-up" disabled>Subir ▲</button>
+          <button id="encap-restart">Reiniciar</button>
+        </div>
+        <div style="margin-bottom:.5rem;">
+          <span id="encap-label" style="font-weight:bold;font-size:.95rem;">Emissor — Camada de Aplicação (msg original)</span>
+        </div>
+        <div class="encap-pdu" id="encap-pdu"></div>
+        <p class="layer-detail" id="encap-detail" style="margin-top:.75rem;">A mensagem original M começa na camada de Aplicação do emissor. A cada descida, a camada acrescenta informações de controle (cabeçalho ou trailer). No receptor, o processo inverte-se: cada camada lê e remove seu cabeçalho antes de passar os dados para cima.</p>
+      </div>
     </section>
     <section class="content-section">
       <h2>1.4 Modelos de Referência</h2>
@@ -149,6 +177,8 @@
       <p>A Internet não é uma rede única, mas uma vasta coleção de redes distintas que compartilham protocolos comuns e não é controlada por ninguém. Sua história começa na <strong>ARPANET</strong>: durante a Guerra Fria, o DoD dos EUA queria uma rede de comando-e-controle que sobrevivesse a um ataque nuclear. Paul Baran propôs uma comutação de pacotes digital e altamente distribuída. A ARPA financiou uma subnet de minicomputadores (<strong>IMPs</strong>) interconectados por linhas de 56 kbps, cada IMP ligado a pelo menos dois outros para tolerância a falhas — a primeira rede <strong>store-and-forward</strong> de comutação de pacotes, que entrou no ar em 1969 com quatro nós (UCLA, UCSB, SRI, Utah). A experiência com redes de satélite e rádio mostrou que os protocolos existentes não serviam para redes heterogêneas, levando à criação do <strong>TCP/IP</strong> (Cerf e Kahn, 1974). A implementação no Berkeley UNIX (4.2BSD) com a interface de <strong>sockets</strong> impulsionou a adoção, e o <strong>DNS</strong> surgiu para mapear nomes em endereços IP. Em paralelo, a <strong>NSFNET</strong> construiu um backbone acadêmico que, ao ser comercializado (ANS, NAPs/pontos de acesso), passou as rédeas à indústria nos anos 1990 — e então a Web explodiu.</p>
       <p>A arquitetura atual: um computador doméstico conecta-se a um <strong>ISP</strong> para obter <strong>conectividade</strong>. O acesso de "última milha" pode ser por <strong>DSL</strong> (reusa a linha telefônica, com modem DSL na casa e <strong>DSLAM</strong> na central), <strong>dial-up</strong>, cabo (<strong>cable modem</strong> + <strong>CMTS</strong> no headend), fibra (<strong>FTTH</strong>, 10–100 Mbps) ou 3G sem fio. Acesso acima de dial-up chama-se <strong>banda larga (broadband)</strong>. O ponto onde o tráfego entra no ISP é o <strong>POP (Point of Presence)</strong>. As redes dos ISPs têm um <strong>backbone</strong> de longa distância e trocam tráfego em <strong>IXPs (Internet eXchange Points)</strong>, onde fazem <strong>peering</strong> (troca direta e gratuita) ou pagam <strong>trânsito</strong>. No topo da cadeia estão os <strong>ISPs Tier 1</strong>, que não pagam trânsito e formam o núcleo. Provedores de conteúdo (Google, Yahoo!) hospedam máquinas em <strong>data centers</strong> e <em>server farms</em>, às vezes em colocation nos POPs.</p>
 
+      <p>A hierarquia de ISPs forma uma cadeia de três níveis: os <strong>ISPs de acesso</strong> (nível mais baixo) conectam residências e empresas via DSL, cabo ou fibra, agregando o tráfego nos <strong>POPs (Points of Presence)</strong>; os <strong>ISPs regionais</strong> interligam esses POPs por backbones de média escala; no topo estão os <strong>ISPs Tier 1</strong> (operadores de backbone global como AT&amp;T, NTT e Sprint), que possuem infraestrutura suficiente para alcançar qualquer destino na Internet sem pagar trânsito a ninguém. Entre ISPs de nível equivalente prevalece o <strong>peering</strong>: troca direta e gratuita de tráfego, geralmente em um <strong>IXP (Internet eXchange Point)</strong>, onde ambos se beneficiam sem necessidade de pagamento. Já o <strong>trânsito</strong> é pago: um ISP menor paga a um maior para que este encaminhe seu tráfego destinos que ele não alcança diretamente. Compreender essa distinção explica por que grandes redes formam acordos de peering e por que ISPs menores dependem financeiramente dos Tier 1.</p>
+
       <h3>1.5.2 Redes de telefonia móvel 3G</h3>
       <p>A rede de telefonia móvel é a mais bem-sucedida do mundo (mais de 4 bilhões de assinantes). Sua arquitetura evoluiu por gerações: <strong>1G</strong> analógica e só voz (AMPS); <strong>2G</strong> digital e só voz, com SMS (<strong>GSM</strong>, o sistema mais difundido); <strong>3G</strong> digital com voz e dados de banda larga (<strong>UMTS/WCDMA</strong>, baseado em <strong>CDMA</strong>, com taxas de Mbps). O recurso escasso é o espectro de rádio, licenciado pelos governos via leilões; daí o projeto <strong>celular</strong>: a área de cobertura é dividida em células, com <strong>reúso de frequência</strong> entre células não adjacentes para aumentar a capacidade. A arquitetura UMTS tem a <strong>rede de acesso de rádio</strong> (estação base "Node B" + controlador "RNC", implementando a <em>air interface</em>) e o <strong>núcleo (core network)</strong>. O surpreendente é que o núcleo tem equipamentos <em>tanto de circuito</em> (MSC/GMSC/MGW, herdados do GSM para voz sobre a <strong>PSTN</strong>) <em>quanto de pacote</em> (SGSN/GGSN, para dados de/para a Internet), refletindo a transição entre os mundos de comutação por circuito (orientado a conexão) e por pacote (sem conexão).</p>
       <p>Comparando os dois mundos: o <strong>circuito</strong>, vindo das telecos, reserva uma rota fixa do começo ao fim da chamada — todos os pacotes seguem o mesmo caminho; se um enlace cai, a chamada cai (menos tolerante a falhas), mas a reserva prévia de recursos facilita garantir qualidade de serviço. O <strong>pacote</strong> roteia cada pacote independentemente, reconfigurando-se em torno de falhas, mas pode congestionar e descartar pacotes sob carga alta, prejudicando áudio/vídeo. A mobilidade é tratada pelo <strong>handover/handoff</strong> (a transferência entre estações base; em CDMA pode ser <em>soft handover</em>, conectando à nova antes de soltar a antiga). Para localizar um celular em uma chamada entrante há o <strong>HSS</strong>; o <strong>SIM card</strong> (a partir do 2G) guarda identidade e chaves para autenticação e cifração. O futuro aponta para o <strong>LTE (4G)</strong>, em possível rota de colisão com o WiMAX.</p>
@@ -159,6 +189,10 @@
         <div class="tab-buttons" id="switch-mode">
           <button data-mode="circuit" class="active">Circuitos (rota reservada)</button>
           <button data-mode="packet">Pacotes (store-and-forward)</button>
+        </div>
+        <div style="margin-bottom:.5rem;">
+          <button id="switch-break" style="background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:.3rem .7rem;cursor:pointer;font-size:.9rem;">Quebrar enlace B–C</button>
+          <button id="switch-reset-link" hidden style="background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:.3rem .7rem;cursor:pointer;font-size:.9rem;">Restaurar enlace B–C</button>
         </div>
         <div class="switch-network" id="switch-net">
           <div class="node" data-node="A">A</div>
@@ -202,6 +236,8 @@
       <h2>1.7 Unidades Métricas</h2>
       <p>Para evitar confusão, o livro usa unidades métricas, abreviadas pela primeira letra (capitalizada quando maiores que 1): <strong>Kilo (10³)</strong>, <strong>Mega (10⁶)</strong>, <strong>Giga (10⁹)</strong>, <strong>Tera (10¹²)</strong> etc., e <strong>mili (10⁻³)</strong>, <strong>micro (10⁻⁶)</strong>, <strong>nano (10⁻⁹)</strong> para frações. Como "m" serve a "mili" e "micro", usa-se "μ" (mu grego) para micro.</p>
       <p>Há uma armadilha crucial entre <strong>taxas de transmissão</strong> e <strong>tamanhos de memória/arquivo</strong>. Para velocidades de linha, os prefixos são potências de 10: uma linha de <strong>1 Mbps</strong> transmite 10⁶ <em>bits</em> por segundo. Já para memória, disco e arquivos, o "kilo" da prática industrial vale 2¹⁰ = 1024 (potência de dois): <strong>1 KB</strong> são 1024 <em>bytes</em> (2²⁰ para 1 MB, 2³⁰ para 1 GB). Note também o "B" maiúsculo de <em>bytes</em> (8 bits) versus o "b" minúsculo de <em>bits</em>. Assim, o livro usa KB, MB, GB, TB para potências de 2 (bytes) e kbps, Mbps, Gbps, Tbps para potências de 10 (bits/s). Por isso uma linha de 1 kbps transmite 1000 bits/s, mas uma LAN de 10 Mbps roda a 10.000.000 bits/s — não potências de dois.</p>
+      <p>Uma regra mnemônica prática: <strong>"b" minúsculo = bits, base 10 (taxas)"</strong> e <strong>"B" maiúsculo = Bytes, base 2 (armazenamento)"</strong>. Exemplo de conversão: baixar um arquivo de <strong>1 GB</strong> (= 2³⁰ bytes ≈ 8,59 × 10⁹ bits) por uma linha de <strong>1 Gbps</strong> (= 10⁹ bits/s) leva aproximadamente <em>8,59 s</em> — quase 9 segundos, não 1 segundo. O fator ~8 vem da diferença entre o "giga" de armazenamento (base 2) e o "giga" da taxa (base 10), combinada com a conversão de bytes para bits. Quem confunde "B" com "b" ou potências de 2 com potências de 10 subestima drasticamente o tempo de transferência.</p>
+
       <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §1.7 (pp. 82–83)</p>
     </section>
 
@@ -318,6 +354,23 @@
         <div class="answer">Primeiro, comunicação confiável (com confirmação/acknowledgement) pode simplesmente não estar disponível em uma dada camada — a Ethernet, por exemplo, não garante entrega confiável, e cabe às camadas superiores recuperar-se de perdas. Segundo, o overhead e os atrasos introduzidos pelas confirmações são inaceitáveis para certas aplicações: em voz sobre IP ou videoconferência (tempo real), é menos perturbador perder um pacote ocasional do que esperar por retransmissões, que causariam atrasos e travamentos. Por isso datagrama não confiável (rápido, sem conexão) e fluxo confiável coexistem, cada um servindo a necessidades diferentes — daí também o TCP e o UDP conviverem na camada de transporte.</div>
       </div>
 
+      <div class="quiz" data-quiz>
+        <p class="question">11. Qual afirmação descreve corretamente a diferença entre <em>serviço</em> e <em>protocolo</em> em uma arquitetura em camadas?</p>
+        <ul class="options">
+          <li><button data-correct>Serviço define <em>o quê</em> uma camada oferece à camada superior (interface); protocolo define <em>como</em> peers da mesma camada trocam mensagens entre si (implementação).</button></li>
+          <li><button>Serviço define como peers trocam mensagens (formato de pacotes); protocolo define o conjunto de operações visíveis à camada superior.</button></li>
+          <li><button>Serviço e protocolo são sinônimos — ambos descrevem as regras de comunicação entre camadas adjacentes.</button></li>
+          <li><button>Protocolo especifica a interface entre camadas; serviço especifica o formato dos pacotes transmitidos pela rede.</button></li>
+        </ul>
+        <div class="explanation">O OSI distingue explicitamente os três conceitos: serviço (interface entre camadas — o quê), protocolo (regras entre peers — como) e interface (conjunto de primitivas). A confusão entre os dois é considerada um erro grave de projeto. Analogia com OOP: serviço ≈ tipo abstrato de dados; protocolo ≈ implementação interna oculta.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">12. (Dissertativa) Por que o núcleo de uma rede 3G UMTS possui equipamentos <em>tanto</em> de comutação por circuito (MSC/GMSC/MGW) <em>quanto</em> de comutação por pacote (SGSN/GGSN)? O que cada parte serve e por que os dois mundos coexistem?</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">O núcleo UMTS herdou o equipamento de <strong>comutação por circuito</strong> (MSC — Mobile Switching Centre, GMSC — Gateway MSC, MGW — Media Gateway) do sistema 2G/GSM, projetado para voz sobre a <strong>PSTN</strong>. Voz é um serviço orientado a conexão que se beneficia da reserva prévia de recursos: latência previsível, sem variação de atraso (jitter), sem retransmissões — exatamente o que o circuito garante. Já os <strong>dados</strong> (acesso à Internet) são servidos pelos nós de comutação por pacote: <strong>SGSN</strong> (Serving GPRS Support Node, responsável pela mobilidade e controle) e <strong>GGSN</strong> (Gateway GPRS Support Node, ponto de saída para a Internet). Pacotes são mais eficientes para dados: multiplexação estatística aproveita melhor a banda, e a robustez a falhas via rerroteamento é mais importante do que QoS estrita. A coexistência reflete a <strong>transição histórica</strong> entre os dois mundos: operadoras precisavam continuar oferecendo chamadas de voz (circuito, legado) enquanto introduziam dados banda larga (pacote, novo). A separação só foi resolvida no 4G/LTE, que migrou toda a voz para VoIP sobre pacotes (VoLTE), eliminando o domínio de circuito do núcleo.</div>
+      </div>
+
     </section>
 
     <section class="bibliography">
@@ -350,12 +403,14 @@
         { n: 1, name: 'Física', pdu: 'Bit', resp: 'Transmite bits brutos pelo canal: voltagens, pinagem, duração do bit.', ex: 'cobre, fibra, rádio' }
       ];
       const tcpip = [
-        { n: 4, name: 'Aplicação', pdu: 'Dados', resp: 'Engloba sessão e apresentação; protocolos de alto nível.', ex: 'HTTP, SMTP, DNS, RTP' },
-        { n: 3, name: 'Transporte', pdu: 'Segmento', resp: 'Peers fim-a-fim; oferece os dois modos (confiável e não confiável).', ex: 'TCP, UDP' },
-        { n: 2, name: 'Inter-rede (Internet)', pdu: 'Pacote', resp: 'Pilar da arquitetura: injeta pacotes em qualquer rede e os entrega independentemente.', ex: 'IP, ICMP' },
-        { n: 1, name: 'Link', pdu: 'Frame', resp: 'Interface entre hosts e enlaces; o que linhas seriais e Ethernet devem fazer.', ex: 'Ethernet, 802.11, DSL, SONET' }
+        { n: 4, name: 'Aplicação', pdu: 'Dados', resp: 'Engloba sessão e apresentação; protocolos de alto nível.', ex: 'HTTP, SMTP, DNS, RTP', osiEq: 'OSI 5 (Sessão) + 6 (Apresentação) + 7 (Aplicação)' },
+        { n: 3, name: 'Transporte', pdu: 'Segmento', resp: 'Peers fim-a-fim; oferece os dois modos (confiável e não confiável).', ex: 'TCP, UDP', osiEq: 'OSI 4 (Transporte)' },
+        { n: 2, name: 'Inter-rede (Internet)', pdu: 'Pacote', resp: 'Pilar da arquitetura: injeta pacotes em qualquer rede e os entrega independentemente.', ex: 'IP, ICMP', osiEq: 'OSI 3 (Rede)' },
+        { n: 1, name: 'Link', pdu: 'Frame', resp: 'Interface entre hosts e enlaces; o que linhas seriais e Ethernet devem fazer.', ex: 'Ethernet, 802.11, DSL, SONET', osiEq: 'OSI 1 (Física) + 2 (Enlace)' }
       ];
-      function build(model, stackId, detailId) {
+      // Mapeamento inverso: camada OSI n → camada TCP/IP equivalente
+      const osiToTcpip = { 7: 'TCP/IP 4 (Aplicação)', 6: 'TCP/IP 4 (Aplicação)', 5: 'TCP/IP 4 (Aplicação)', 4: 'TCP/IP 3 (Transporte)', 3: 'TCP/IP 2 (Inter-rede)', 2: 'TCP/IP 1 (Link)', 1: 'TCP/IP 1 (Link)' };
+      function build(model, stackId, detailId, isOsi) {
         const stack = document.getElementById(stackId);
         const detail = document.getElementById(detailId);
         if (!stack || !detail) return;
@@ -366,16 +421,19 @@
           row.addEventListener('click', () => {
             stack.querySelectorAll('.layer-row').forEach(r => r.classList.remove('selected'));
             row.classList.add('selected');
+            const mapping = isOsi
+              ? ('<br><em>Equivalente TCP/IP:</em> ' + (osiToTcpip[L.n] || '—'))
+              : ('<br><em>Equivale às camadas OSI:</em> ' + L.osiEq);
             detail.innerHTML = '<strong>' + L.name + ' (camada ' + L.n + ')</strong><br>' +
               '<em>Responsabilidade:</em> ' + L.resp + '<br>' +
               '<em>Exemplos de protocolos:</em> ' + L.ex + '<br>' +
-              '<em>Unidade de dados (PDU):</em> ' + L.pdu + '.';
+              '<em>Unidade de dados (PDU):</em> ' + L.pdu + '.' + mapping;
           });
           stack.appendChild(row);
         });
       }
-      build(osi, 'osi-stack', 'osi-detail');
-      build(tcpip, 'tcpip-stack', 'tcpip-detail');
+      build(osi, 'osi-stack', 'osi-detail', true);
+      build(tcpip, 'tcpip-stack', 'tcpip-detail', false);
     })();
 
     // ---- Widget 2: Comutação de circuitos vs pacotes ----
@@ -384,47 +442,164 @@
       const sendBtn = document.getElementById('switch-send');
       const status = document.getElementById('switch-status');
       const modeBtns = document.querySelectorAll('#switch-mode button');
+      const breakBtn = document.getElementById('switch-break');
+      const resetLinkBtn = document.getElementById('switch-reset-link');
       if (!net || !sendBtn) return;
       let mode = 'circuit';
       let busy = false;
+      let linkBroken = false; // enlace 1 = B–C (índice 1 no array de links)
+      const BROKEN_LINK_IDX = 1; // link[1] é o enlace B–C
       const nodes = () => Array.from(net.querySelectorAll('.node'));
       const links = () => Array.from(net.querySelectorAll('.link'));
       function reset() {
         nodes().forEach(n => n.classList.remove('active'));
-        links().forEach(l => l.classList.remove('active'));
+        links().forEach((l, i) => { l.classList.remove('active'); if (linkBroken && i === BROKEN_LINK_IDX) l.classList.add('broken'); else l.classList.remove('broken'); });
+      }
+      function applyBroken() {
+        const ls = links();
+        if (linkBroken) { ls[BROKEN_LINK_IDX].classList.add('broken'); } else { ls[BROKEN_LINK_IDX].classList.remove('broken'); }
       }
       modeBtns.forEach(b => b.addEventListener('click', () => {
         if (busy) return;
         modeBtns.forEach(x => x.classList.toggle('active', x === b));
         mode = b.dataset.mode;
         reset();
-        status.textContent = 'Modo selecionado: ' + (mode === 'circuit' ? 'circuitos' : 'pacotes') + '. Pronto.';
+        status.textContent = 'Modo selecionado: ' + (mode === 'circuit' ? 'circuitos' : 'pacotes') + '. Pronto.' + (linkBroken ? ' [enlace B–C quebrado]' : '');
       }));
+      breakBtn.addEventListener('click', () => {
+        if (busy) return;
+        linkBroken = true;
+        applyBroken();
+        breakBtn.hidden = true;
+        resetLinkBtn.hidden = false;
+        status.textContent = 'Enlace B–C quebrado. Clique em "Enviar mensagem" para ver o efeito.';
+      });
+      resetLinkBtn.addEventListener('click', () => {
+        if (busy) return;
+        linkBroken = false;
+        applyBroken();
+        breakBtn.hidden = false;
+        resetLinkBtn.hidden = true;
+        status.textContent = 'Enlace B–C restaurado. Pronto.';
+      });
       function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
       async function run() {
         if (busy) return;
         busy = true; reset();
         const ns = nodes(); const ls = links();
         if (mode === 'circuit') {
-          status.textContent = 'Estabelecendo o circuito (reservando toda a rota)…';
-          for (let i = 0; i < ls.length; i++) { ls[i].classList.add('active'); ns[i].classList.add('active'); await sleep(350); }
-          ns[ns.length - 1].classList.add('active');
-          await sleep(350);
-          status.textContent = 'Circuito reservado A→D. Os bits fluem direto, com latência baixa e QoS garantida.';
-        } else {
-          status.textContent = 'Enviando pacote por store-and-forward (recebe inteiro, depois repassa)…';
-          for (let i = 0; i < ns.length; i++) {
-            reset();
-            ns[i].classList.add('active');
-            if (i > 0) ls[i - 1].classList.add('active');
-            status.textContent = 'Pacote armazenado no nó ' + ns[i].dataset.node + (i < ns.length - 1 ? ', encaminhando…' : ' (destino).');
-            await sleep(700);
+          if (linkBroken) {
+            // tenta reservar, falha no enlace B–C
+            status.textContent = 'Estabelecendo o circuito (reservando toda a rota)…';
+            ls[0].classList.add('active'); ns[0].classList.add('active'); await sleep(350);
+            ns[1].classList.add('active'); await sleep(350);
+            status.textContent = '⚠ Enlace B–C quebrado — circuito caiu. Chamada derrubada.';
+          } else {
+            status.textContent = 'Estabelecendo o circuito (reservando toda a rota)…';
+            for (let i = 0; i < ls.length; i++) { ls[i].classList.add('active'); ns[i].classList.add('active'); await sleep(350); }
+            ns[ns.length - 1].classList.add('active');
+            await sleep(350);
+            status.textContent = 'Circuito reservado A→D. Os bits fluem direto, com latência baixa e QoS garantida.';
           }
-          status.textContent = 'Pacote entregue em D. Atraso acumulado por hop, porém robusto a falhas de enlace.';
+        } else {
+          if (linkBroken) {
+            // pacote chega em B, enlace B–C está quebrado — rerroteamento (simulado como mensagem)
+            status.textContent = 'Enviando pacote (store-and-forward)…';
+            ns[0].classList.add('active'); await sleep(500);
+            ls[0].classList.add('active'); ns[1].classList.add('active'); await sleep(500);
+            status.textContent = 'Pacote em B. Enlace B–C quebrado — reroteando pelo caminho alternativo…';
+            await sleep(800);
+            // B→D direto (enlace 2 representando rota alternativa)
+            ls[2].classList.add('active'); ns[3].classList.add('active'); await sleep(600);
+            status.textContent = 'Pacote entregue em D via rota alternativa (B→D). Comutação por pacotes sobrevive à falha!';
+          } else {
+            status.textContent = 'Enviando pacote por store-and-forward (recebe inteiro, depois repassa)…';
+            for (let i = 0; i < ns.length; i++) {
+              reset();
+              ns[i].classList.add('active');
+              if (i > 0) ls[i - 1].classList.add('active');
+              status.textContent = 'Pacote armazenado no nó ' + ns[i].dataset.node + (i < ns.length - 1 ? ', encaminhando…' : ' (destino).');
+              await sleep(700);
+            }
+            status.textContent = 'Pacote entregue em D. Atraso acumulado por hop, porém robusto a falhas de enlace.';
+          }
         }
         busy = false;
       }
       sendBtn.addEventListener('click', run);
+    })();
+
+    // ---- Widget 3: Encapsulamento de cabeçalhos ----
+    (function () {
+      // Passos: [fase, label, camadas acima (emissor descendo), camadas abaixo (receptor subindo)]
+      // Fase 0-4: emissor desce camadas 4→1; Fase 5: meio físico; Fase 6-10: receptor sobe 1→4
+      const steps = [
+        // idx, side, layer, description
+        { idx: 0,  side: 'tx', layer: 4, label: 'Emissor — Camada de Aplicação',           desc: 'Mensagem M original. A Aplicação entrega M à camada de Transporte.' },
+        { idx: 1,  side: 'tx', layer: 3, label: 'Emissor — Camada de Transporte',           desc: 'Transporte adiciona cabeçalho H4 (ex.: porta TCP, nº de sequência). PDU: [H4 | M].' },
+        { idx: 2,  side: 'tx', layer: 2, label: 'Emissor — Camada de Rede',                 desc: 'Rede adiciona cabeçalho H3 (ex.: endereço IP). PDU: [H3 | H4 | M].' },
+        { idx: 3,  side: 'tx', layer: 1, label: 'Emissor — Camada de Enlace',               desc: 'Enlace adiciona cabeçalho H2 e trailer T2 (ex.: endereço MAC, CRC). PDU: [H2 | H3 | H4 | M | T2].' },
+        { idx: 4,  side: 'phy',layer: 0, label: 'Meio físico',                               desc: 'Os bits do frame são transmitidos pelo canal. Comunicação "real" de baixo nível.' },
+        { idx: 5,  side: 'rx', layer: 1, label: 'Receptor — Camada de Enlace',              desc: 'Enlace verifica T2 (CRC) e remove H2/T2. Entrega [H3 | H4 | M] para a camada de Rede.' },
+        { idx: 6,  side: 'rx', layer: 2, label: 'Receptor — Camada de Rede',                desc: 'Rede lê e remove H3 (endereço IP). Entrega [H4 | M] para o Transporte.' },
+        { idx: 7,  side: 'rx', layer: 3, label: 'Receptor — Camada de Transporte',          desc: 'Transporte lê e remove H4 (porta/sequência). Entrega M para a Aplicação.' },
+        { idx: 8,  side: 'rx', layer: 4, label: 'Receptor — Camada de Aplicação',           desc: 'A Aplicação recebe M intacta. O encapsulamento foi totalmente desfeito.' }
+      ];
+      // Cor por camada
+      const colors = { 4: '#3a7bd5', 3: '#00b09b', 2: '#f7971e', 1: '#c0392b', 0: '#7f8c8d' };
+      const pduByStep = [
+        // step 0: só M
+        [{ type:'msg', txt:'M' }],
+        // step 1: H4 | M
+        [{ type:'hdr', txt:'H4', c:colors[3] }, { type:'msg', txt:'M' }],
+        // step 2: H3 | H4 | M
+        [{ type:'hdr', txt:'H3', c:colors[2] }, { type:'hdr', txt:'H4', c:colors[3] }, { type:'msg', txt:'M' }],
+        // step 3: H2 | H3 | H4 | M | T2
+        [{ type:'hdr', txt:'H2', c:colors[1] }, { type:'hdr', txt:'H3', c:colors[2] }, { type:'hdr', txt:'H4', c:colors[3] }, { type:'msg', txt:'M' }, { type:'trl', txt:'T2', c:colors[1] }],
+        // step 4: meio físico — mesma PDU
+        [{ type:'hdr', txt:'H2', c:colors[1] }, { type:'hdr', txt:'H3', c:colors[2] }, { type:'hdr', txt:'H4', c:colors[3] }, { type:'msg', txt:'M' }, { type:'trl', txt:'T2', c:colors[1] }],
+        // step 5: enlace receptor remove H2/T2
+        [{ type:'hdr', txt:'H3', c:colors[2] }, { type:'hdr', txt:'H4', c:colors[3] }, { type:'msg', txt:'M' }],
+        // step 6: rede remove H3
+        [{ type:'hdr', txt:'H4', c:colors[3] }, { type:'msg', txt:'M' }],
+        // step 7: transporte remove H4
+        [{ type:'msg', txt:'M' }],
+        // step 8: aplicação recebe M
+        [{ type:'msg', txt:'M' }]
+      ];
+      let step = 0;
+      const MAX = steps.length - 1;
+      const pduEl = document.getElementById('encap-pdu');
+      const labelEl = document.getElementById('encap-label');
+      const detailEl = document.getElementById('encap-detail');
+      const downBtn = document.getElementById('encap-down');
+      const upBtn = document.getElementById('encap-up');
+      const restartBtn = document.getElementById('encap-restart');
+      if (!pduEl || !downBtn) return;
+      function render() {
+        const s = steps[step];
+        labelEl.textContent = s.label;
+        detailEl.textContent = s.desc;
+        pduEl.innerHTML = '';
+        pduByStep[step].forEach(p => {
+          const el = document.createElement('div');
+          if (p.type === 'msg') {
+            el.className = 'msg encap-pdu';
+            el.style.cssText = 'display:inline-flex;align-items:center;padding:.25rem .6rem;background:var(--accent);color:#08211e;border-radius:4px;font-size:.82rem;font-family:"Helvetica Neue",Arial,sans-serif;font-weight:bold;';
+          } else {
+            el.style.cssText = 'display:inline-flex;align-items:center;padding:.25rem .45rem;background:' + p.c + '33;border:1px solid ' + p.c + ';border-radius:4px;font-size:.82rem;font-family:"Helvetica Neue",Arial,sans-serif;font-weight:bold;color:' + p.c + ';';
+          }
+          el.textContent = p.txt;
+          pduEl.appendChild(el);
+        });
+        downBtn.disabled = (step === MAX);
+        upBtn.disabled = (step === 0);
+        downBtn.textContent = step < 4 ? 'Descer ▼' : (step === 4 ? 'Chegar ao receptor ▶' : 'Subir no receptor ▲');
+      }
+      downBtn.addEventListener('click', () => { if (step < MAX) { step++; render(); } });
+      upBtn.addEventListener('click', () => { if (step > 0) { step--; render(); } });
+      restartBtn.addEventListener('click', () => { step = 0; render(); });
+      render();
     })();
   </script>
   <script src="../assets/widgets.js"></script>
