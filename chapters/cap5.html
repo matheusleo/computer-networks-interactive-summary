@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Capítulo 5 — A Camada de Rede | Redes de Computadores</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+  <header class="chapter-header">
+    <p><a href="../index.html">← Índice</a></p>
+    <h1>Capítulo 5 — A Camada de Rede</h1>
+    <p>A camada de rede é a primeira camada fim a fim: sua tarefa é levar pacotes da origem ao destino, possivelmente atravessando muitos saltos e múltiplas redes heterogêneas no caminho. Este capítulo trata dos problemas de projeto dessa camada (datagrama × circuito virtual), dos algoritmos de roteamento que decidem por onde os pacotes seguem, do controle de congestionamento e da qualidade de serviço, do desafio de interconectar redes diferentes (internetworking) e, por fim, de como tudo isso se concretiza na Internet — IPv4, endereçamento e CIDR, NAT, IPv6, ICMP, ARP, DHCP, OSPF e BGP.</p>
+  </header>
+  <main>
+    <section class="content-section">
+      <h2>5.1 — Questões de Projeto da Camada de Rede</h2>
+      <p>A camada de rede leva pacotes da origem ao destino atravessando, em geral, vários roteadores intermediários. Diferentemente da camada de enlace, cuja meta é mover quadros de uma ponta a outra de um único fio, a camada de rede é a camada mais baixa que lida com a transmissão fim a fim. Para cumprir essa tarefa ela precisa conhecer a topologia da rede (o conjunto de roteadores e enlaces) e escolher bons caminhos, evitando sobrecarregar algumas linhas enquanto outras ficam ociosas.</p>
+
+      <h3>5.1.1 Comutação por armazenamento e encaminhamento</h3>
+      <p>O modelo de operação é o <em>store-and-forward</em>: um host com um pacote a enviar o transmite ao roteador mais próximo (na própria LAN ou por um enlace ponto a ponto). O pacote é armazenado ali até chegar inteiro e ter o checksum verificado; só então é encaminhado ao próximo roteador no caminho, e assim sucessivamente até o destino. Os roteadores do ISP (ligados por linhas de transmissão) formam o núcleo da rede; equipamentos de clientes que rodam os mesmos algoritmos podem ser considerados parte dela.</p>
+
+      <h3>5.1.2 Serviços oferecidos à camada de transporte</h3>
+      <p>A camada de rede oferece serviços à camada de transporte por meio da interface entre as duas. O projeto desses serviços segue três metas: (1) ser independente da tecnologia dos roteadores; (2) blindar a camada de transporte do número, tipo e topologia dos roteadores presentes; e (3) usar um plano de numeração uniforme para os endereços de rede, válido até mesmo entre LANs e WANs.</p>
+      <p>A grande controvérsia de projeto é se o serviço deve ser <strong>orientado a conexão</strong> ou <strong>não orientado a conexão</strong>. A comunidade da Internet defende que o trabalho dos roteadores é apenas mover pacotes: a rede é inerentemente não confiável, então os hosts devem aceitar isso e fazer eles mesmos o controle de erros e de fluxo. Esse é o <strong>argumento fim a fim</strong> (Saltzer et al., 1984), princípio que moldou a Internet. As companhias telefônicas, por outro lado, defendem um serviço confiável orientado a conexão, com base em um século de experiência com o sistema telefônico, no qual a qualidade de serviço é o fator dominante.</p>
+
+      <h3>5.1.3 Implementação de serviço não orientado a conexão</h3>
+      <p>No serviço não orientado a conexão, os pacotes — chamados <strong>datagramas</strong>, em analogia aos telegramas — são injetados na rede individualmente e roteados de forma independente; a rede é uma <strong>rede de datagramas</strong>. Não há configuração prévia. Cada roteador tem uma tabela interna (a <strong>tabela de roteamento</strong>) que diz, para cada destino possível, qual linha de saída usar. Como as decisões são tomadas pacote a pacote, dois pacotes do mesmo fluxo podem seguir rotas diferentes se a tabela mudar (por exemplo, ao detectar congestionamento). O IP é o exemplo dominante: cada pacote carrega o endereço de destino completo (32 bits no IPv4, 128 no IPv6).</p>
+
+      <h3>5.1.4 Implementação de serviço orientado a conexão</h3>
+      <p>No serviço orientado a conexão é preciso uma <strong>rede de circuitos virtuais</strong> (VC). Ao estabelecer a conexão, escolhe-se uma rota da origem ao destino e armazena-se essa rota em tabelas nos roteadores; todo o tráfego da conexão segue por ela, como no sistema telefônico. Cada pacote carrega um identificador curto de circuito virtual em vez do endereço completo. Como roteadores diferentes podem reutilizar o mesmo número de VC, eles precisam ser capazes de substituir o identificador no pacote de saída — processo conhecido como <strong>comutação de rótulos</strong> (<em>label switching</em>). O <strong>MPLS</strong> (MultiProtocol Label Switching) é o exemplo desse modelo na Internet, embrulhando pacotes IP em um cabeçalho com um rótulo de 20 bits.</p>
+
+      <h3>5.1.5 Comparação entre redes de circuito virtual e de datagrama</h3>
+      <p>Os dois modelos têm defensores e críticos. As redes de datagrama dispensam configuração, são robustas a falhas de roteador (apenas os pacotes enfileirados no momento da queda se perdem) e permitem balancear o tráfego mudando rotas dinamicamente, mas têm endereços longos em cada pacote (overhead) e tabelas de roteamento que precisam de uma entrada por destino possível. As redes de circuito virtual exigem fase de setup e mantêm estado por conexão (uma queda de roteador derruba todos os VCs que passavam por ele), mas o encaminhamento é simples — basta indexar a tabela pelo número do VC — e a reserva antecipada de recursos facilita garantir qualidade de serviço e evitar congestionamento.</p>
+
+      <div class="widget" data-tabs>
+        <h4>Datagrama × Circuito virtual</h4>
+        <div class="tab-buttons">
+          <button data-tab="dg" class="active">Rede de datagrama</button>
+          <button data-tab="vc">Rede de circuito virtual</button>
+        </div>
+        <div data-panel="dg">
+          <table>
+            <tr><th>Aspecto</th><th>Datagrama</th></tr>
+            <tr><td>Setup de circuito</td><td>Não é necessário</td></tr>
+            <tr><td>Endereçamento</td><td>Cada pacote leva os endereços completos de origem e destino</td></tr>
+            <tr><td>Estado nos roteadores</td><td>Não mantêm estado por conexão</td></tr>
+            <tr><td>Roteamento</td><td>Cada pacote é roteado de forma independente</td></tr>
+            <tr><td>Falha de roteador</td><td>Afeta só os pacotes perdidos na queda</td></tr>
+            <tr><td>Qualidade de serviço</td><td>Difícil de garantir</td></tr>
+            <tr><td>Controle de congestionamento</td><td>Difícil</td></tr>
+          </table>
+        </div>
+        <div data-panel="vc" hidden>
+          <table>
+            <tr><th>Aspecto</th><th>Circuito virtual</th></tr>
+            <tr><td>Setup de circuito</td><td>Necessário antes de enviar dados</td></tr>
+            <tr><td>Endereçamento</td><td>Cada pacote leva apenas um número curto de VC</td></tr>
+            <tr><td>Estado nos roteadores</td><td>Uma entrada de tabela por conexão</td></tr>
+            <tr><td>Roteamento</td><td>Rota escolhida no setup; todos os pacotes a seguem</td></tr>
+            <tr><td>Falha de roteador</td><td>Derruba todos os VCs que passavam por ele</td></tr>
+            <tr><td>Qualidade de serviço</td><td>Fácil se houver reserva de recursos</td></tr>
+            <tr><td>Controle de congestionamento</td><td>Fácil se houver reserva de recursos</td></tr>
+          </table>
+        </div>
+      </div>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §5.1 (pp. 355–362).</p>
+    </section>
+
+    <section class="content-section">
+      <h2>5.2 — Algoritmos de Roteamento</h2>
+      <p>O <strong>algoritmo de roteamento</strong> é a parte do software da camada de rede responsável por decidir em qual linha de saída um pacote deve ser transmitido. Em redes de datagrama, essa decisão precisa ser refeita a cada pacote; em redes de circuito virtual, só no setup do VC (roteamento de sessão). Convém distinguir <strong>roteamento</strong> (decidir as rotas e atualizar as tabelas) de <strong>encaminhamento</strong> (consultar a tabela quando um pacote chega). Um bom algoritmo deve ser correto, simples, robusto, estável, justo e eficiente — e justiça × eficiência costumam estar em conflito. Algoritmos <strong>não adaptativos</strong> (roteamento estático) não reagem à topologia; algoritmos <strong>adaptativos</strong> (roteamento dinâmico) mudam as rotas conforme a topologia e, às vezes, o tráfego.</p>
+
+      <h3>5.2.1 O princípio da otimalidade</h3>
+      <p>O <strong>princípio da otimalidade</strong> (Bellman, 1957) afirma que, se o roteador <em>J</em> está no caminho ótimo de <em>I</em> para <em>K</em>, então o caminho ótimo de <em>J</em> para <em>K</em> segue a mesma rota. Como consequência, o conjunto de rotas ótimas de todas as origens para um dado destino forma uma árvore enraizada no destino, chamada <strong>árvore de escoamento</strong> (<em>sink tree</em>). Como uma árvore não tem laços, cada pacote é entregue em um número finito de saltos. A árvore de escoamento serve de referência para medir outros algoritmos.</p>
+
+      <h3>5.2.2 Algoritmo do caminho mais curto (Dijkstra)</h3>
+      <p>Modela-se a rede como um grafo onde cada nó é um roteador e cada aresta um enlace, rotulada com um peso (número de saltos, distância geográfica, atraso médio, custo etc.). O algoritmo de <strong>Dijkstra</strong> (1959) encontra os caminhos mais curtos de uma origem para todos os destinos. Cada nó recebe um rótulo com sua distância conhecida até a origem; inicialmente todos são ∞ e tentativos. A cada passo, o nó tentativo de menor rótulo é tornado <strong>permanente</strong> (e nunca mais muda) e vira o nó de trabalho; em seguida, relaxam-se os rótulos de seus vizinhos. Os pesos devem ser não negativos.</p>
+
+      <div class="widget" id="dijkstra-widget">
+        <h4>Dijkstra passo a passo</h4>
+        <p>Grafo fixo de 6 nós (A–F), buscando os caminhos mais curtos a partir de <strong>A</strong>. Clique em "Próximo passo" para finalizar (tornar permanente) o nó tentativo de menor distância e relaxar seus vizinhos.</p>
+        <svg id="dij-svg" viewBox="0 0 420 220" style="width:100%;max-width:420px;background:var(--surface-2);border-radius:8px"></svg>
+        <table id="dij-table"></table>
+        <button id="dij-next">Próximo passo</button>
+        <button id="dij-reset">Reiniciar</button>
+        <p class="result" id="dij-msg"></p>
+      </div>
+
+      <h3>5.2.3 Inundação (flooding)</h3>
+      <p>Na <strong>inundação</strong>, cada pacote que chega é reenviado por todas as linhas de saída exceto aquela por onde chegou. Isso gera um número enorme de duplicatas, controlado por um contador de saltos no cabeçalho (descartado quando chega a zero) ou por números de sequência que evitam reenviar o mesmo pacote duas vezes. A inundação é impraticável para tráfego comum, mas é extremamente robusta (acha um caminho se existir, mesmo com roteadores destruídos), exige pouca configuração e sempre escolhe o caminho mais curto — servindo de referência e de base para outros algoritmos, além de ser útil para difundir informação.</p>
+
+      <h3>5.2.4 Roteamento por vetor de distância</h3>
+      <p>No <strong>roteamento por vetor de distância</strong> (também chamado <strong>Bellman-Ford</strong>, usado na ARPANET original e na Internet sob o nome RIP), cada roteador mantém uma tabela (um vetor) com a melhor distância conhecida a cada destino e qual linha usar. Periodicamente, cada roteador envia seu vetor aos vizinhos e recebe os deles; combinando a distância conhecida até cada vizinho com o vetor recebido, escolhe a melhor estimativa para cada destino.</p>
+      <h3>O problema da contagem ao infinito</h3>
+      <p>O vetor de distância <strong>converge</strong> para as melhores rotas, mas lentamente: reage rápido a boas notícias e devagar a más. Quando um enlace cai, um roteador pode achar que ainda alcança o destino por um vizinho que, na verdade, dependia <em>dele</em> — e as distâncias sobem de um em um a cada troca, na <strong>contagem ao infinito</strong>. Heurísticas como o <strong>split horizon com poisoned reverse</strong> (RFC 1058) — não anunciar um caminho de volta ao vizinho de quem se aprendeu — mitigam o problema, mas não o resolvem em geral, pois quando <em>X</em> diz a <em>Y</em> que tem um caminho, <em>Y</em> não sabe se ele próprio está nesse caminho.</p>
+
+      <div class="widget" id="dv-widget">
+        <h4>Vetor de distância: contagem ao infinito</h4>
+        <p>Topologia em linha A—B—C com métrica em saltos. Inicialmente todos os enlaces estão de pé. Clique em "Quebrar enlace A—B" e depois em "Próxima troca" para ver B e C subirem as distâncias para A indefinidamente. Ligue o <em>split horizon</em> e reinicie para ver a má notícia ser contida.</p>
+        <label><input type="checkbox" id="dv-sh"> Split horizon (poisoned reverse)</label>
+        <table id="dv-table"></table>
+        <button id="dv-break">Quebrar enlace A—B</button>
+        <button id="dv-step">Próxima troca</button>
+        <button id="dv-reset">Reiniciar</button>
+        <p class="result" id="dv-msg"></p>
+      </div>
+
+      <h3>5.2.5 Roteamento por estado de enlace</h3>
+      <p>O <strong>roteamento por estado de enlace</strong> substituiu o vetor de distância na ARPANET em 1979, por causa da convergência lenta. Cada roteador executa cinco passos: (1) descobrir seus vizinhos e seus endereços (enviando pacotes HELLO em cada linha); (2) medir o custo até cada vizinho (frequentemente inversamente proporcional à largura de banda, ou medido com pacotes ECHO); (3) montar um <strong>pacote de estado de enlace</strong> (LSP) com identidade, número de sequência, idade e a lista de vizinhos e custos; (4) distribuir esse pacote a todos os roteadores — por inundação, usando número de sequência e campo de <em>idade</em> para descartar duplicatas e pacotes velhos; e (5) calcular o caminho mais curto a todos os demais com Dijkstra, agora que cada roteador conhece a topologia completa.</p>
+      <p>O custo é mais memória e processamento (proporcional a <em>kn</em> para <em>n</em> roteadores com <em>k</em> vizinhos), mas sem o problema de convergência lenta. Os protocolos práticos são o <strong>IS-IS</strong> (Intermediate System-Intermediate System), capaz de transportar informação de múltiplos protocolos de rede simultaneamente, e o <strong>OSPF</strong> (Open Shortest Path First), detalhado na §5.6.6.</p>
+
+      <h3>5.2.6 Roteamento hierárquico</h3>
+      <p>À medida que as redes crescem, as tabelas de roteamento crescem proporcionalmente, consumindo memória, CPU e banda. A solução é o <strong>roteamento hierárquico</strong>: dividir os roteadores em <strong>regiões</strong>; cada roteador conhece em detalhe a própria região, mas trata as demais como uma única entrada. Para redes enormes, agrupam-se regiões em clusters, clusters em zonas, e assim por diante. Isso reduz drasticamente o tamanho das tabelas (no exemplo do livro, de 17 para 7 entradas), ao preço de caminhos um pouco mais longos. Kamoun e Kleinrock (1979) mostraram que o número ótimo de níveis para uma rede de <em>N</em> roteadores é ln <em>N</em>, com <em>e</em>·ln <em>N</em> entradas por roteador, e que o aumento de comprimento médio do caminho costuma ser pequeno o bastante para ser aceitável.</p>
+
+      <h3>5.2.7 Roteamento por difusão (broadcast)</h3>
+      <p>Quando um host quer enviar a todos os outros (boletim meteorológico, cotações, rádio), usa-se <strong>broadcast</strong>. Métodos: (1) enviar um pacote distinto a cada destino — simples, mas lento e exige conhecer todos os destinos; (2) <strong>roteamento multidestinatário</strong>, em que cada pacote leva uma lista de destinos e os roteadores particionam o conjunto pelas linhas de saída; (3) <strong>inundação</strong>, que sempre acha o caminho mais curto; (4) <strong>reverse path forwarding</strong> (encaminhamento por caminho reverso), em que o roteador só reenvia o pacote se ele chegou pela linha normalmente usada <em>para alcançar a origem</em> — heurística eficiente e simples; e (5) usar uma <strong>spanning tree</strong> (árvore de cobertura) explícita, que gera o número mínimo de pacotes, mas exige que cada roteador conheça a árvore.</p>
+
+      <h3>5.2.8 Roteamento multicast</h3>
+      <p>Aplicações como jogos multiplayer ou vídeo ao vivo enviam a grupos bem definidos, grandes demais para unicast individual mas pequenos demais para justificar broadcast. O <strong>multicast</strong> entrega a esses grupos usando spanning trees podadas. Em grupos densos, parte-se de uma árvore de broadcast e <strong>podam-se</strong> os enlaces que não levam a membros (ex.: <strong>MOSPF</strong> com estado de enlace; <strong>DVMRP</strong> com vetor de distância e mensagens PRUNE recursivas). Em grupos esparsos, usam-se <strong>árvores baseadas em núcleo</strong> (core-based trees), em que todos concordam num nó raiz (o <em>core</em> ou ponto de encontro) e enviam ao grupo passando pela raiz — base de protocolos como o <strong>PIM</strong> (Protocol Independent Multicast). Árvores compartilhadas economizam armazenamento (uma árvore por grupo, não <em>m</em>), à custa de caminhos nem sempre ótimos.</p>
+
+      <h3>5.2.9 Roteamento anycast</h3>
+      <p>Além de unicast (um destino), broadcast (todos) e multicast (um grupo), há o <strong>anycast</strong>: o pacote é entregue ao membro <em>mais próximo</em> de um grupo. É útil quando importa obter a informação certa, não qual nó a fornece (ex.: DNS na Internet). Não são necessários algoritmos novos: basta dar a todos os membros do grupo o mesmo endereço; o vetor de distância e o estado de enlace produzem naturalmente rotas para a instância mais próxima, pois o protocolo trata todas as instâncias como se fossem o mesmo nó.</p>
+
+      <h3>5.2.10 Roteamento para hosts móveis</h3>
+      <p>Hosts <strong>móveis</strong> (que se deslocam) têm uma <strong>localização base</strong> (home) permanente e um endereço base fixo. Quando o host está fora de casa, ele adquire um <strong>care of address</strong> local e registra-o com seu <strong>agente base</strong> (home agent), que age em seu nome. Pacotes endereçados ao endereço base são interceptados pelo agente base, que os <strong>encapsula</strong> (tunelamento) e os reenvia ao care of address. O host móvel desembrulha e responde diretamente ao remetente — a rota completa é chamada de <strong>roteamento triangular</strong>. Esse modelo inspira o IP móvel e redes celulares como o UMTS. Segurança é essencial aqui (do contrário, qualquer um poderia desviar o tráfego de outrem).</p>
+
+      <h3>5.2.11 Roteamento em redes ad hoc</h3>
+      <p>Em redes <strong>ad hoc</strong> (ou MANETs, <em>Mobile Ad hoc NETworks</em>), os próprios roteadores são móveis e a topologia muda o tempo todo. O <strong>AODV</strong> (Ad hoc On-demand Distance Vector) descobre rotas sob demanda: inunda um ROUTE REQUEST até o destino, que responde com um ROUTE REPLY pela rota reversa, instalando entradas nos nós intermediários. Números de sequência por destino garantem convergência rápida e evitam contagem ao infinito.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §5.2 (pp. 362–392).</p>
+    </section>
+
+    <section class="content-section">
+      <h2>5.3 — Controle de Congestionamento</h2>
+      <p>Quando há pacotes demais em parte da rede, o atraso e a perda aumentam e o desempenho cai — isso é <strong>congestionamento</strong>. À medida que a carga oferecida se aproxima da capacidade, surtos de tráfego enchem os buffers dos roteadores e pacotes começam a ser perdidos, derrubando a vazão útil (<strong>goodput</strong>) abaixo do ideal; no limite, ocorre o <strong>colapso por congestionamento</strong>. É importante distinguir <strong>controle de congestionamento</strong> (problema global, sobre a capacidade da rede de transportar o tráfego oferecido) de <strong>controle de fluxo</strong> (entre um emissor e um receptor específicos, para que um emissor rápido não afogue um receptor lento). As abordagens operam em diferentes escalas de tempo, das mais lentas/preventivas às mais rápidas/reativas: provisionamento, roteamento ciente de tráfego, controle de admissão, limitação de tráfego e descarte de carga.</p>
+
+      <h3>5.3.1 Abordagens ao controle de congestionamento</h3>
+      <p>A solução mais básica é <strong>provisionar</strong> uma rede bem dimensionada para o tráfego — em escala de meses, guiada por tendências. Quando não dá para aumentar a capacidade, reduz-se a carga.</p>
+
+      <h3>5.3.2 Roteamento ciente de tráfego</h3>
+      <p>O <strong>roteamento ciente de tráfego</strong> ajusta as rotas para afastar o tráfego de hotspots, tipicamente fazendo o peso do enlace depender da banda e do atraso fixos mais a carga medida. O perigo é a oscilação: se a carga entra com peso demais, todo o tráfego migra para o caminho que estava ocioso, e o ciclo se repete. Por isso, na prática, os protocolos da Internet não ajustam rotas pela carga em tempo real; os ajustes são feitos por fora, lentamente — a chamada <strong>engenharia de tráfego</strong> —, usando multipath e convergência lenta.</p>
+
+      <h3>5.3.3 Controle de admissão</h3>
+      <p>Muito usado em redes de circuito virtual, o <strong>controle de admissão</strong> recusa um novo VC se a rede não puder transportá-lo sem congestionar (como o sistema telefônico, que para de dar tom de discar quando sobrecarregado). Exige caracterizar o tráfego do circuito — frequentemente com um descritor de <strong>leaky bucket</strong> ou <strong>token bucket</strong>, que limita a taxa média e o tamanho do surto. Pode ser combinado com roteamento ciente de tráfego para montar o VC contornando regiões congestionadas.</p>
+
+      <h3>5.3.4 Limitação de tráfego (throttling)</h3>
+      <p>Na Internet, os emissores ajustam suas transmissões para operar logo antes do congestionamento (<strong>congestion avoidance</strong>). Os roteadores precisam detectar o congestionamento iminente — o melhor indicador é o <strong>atraso de enfileiramento</strong>, estimado por uma média móvel exponencial (EWMA): <em>d</em><sub>novo</sub> = α·<em>d</em><sub>velho</sub> + (1−α)·<em>s</em> — e avisar os emissores certos sem injetar muito tráfego na rede já congestionada. Mecanismos de feedback: <strong>choke packets</strong> (o roteador devolve um pacote ao emissor pedindo redução); <strong>ECN</strong> (Explicit Congestion Notification), que marca dois bits no cabeçalho IP em vez de gerar pacotes novos, e o destino ecoa a marca de volta ao emissor; e <strong>backpressure salto a salto</strong>, em que o choke packet age em cada salto que atravessa, dando alívio imediato no ponto de congestionamento ao custo de mais buffers a montante.</p>
+
+      <h3>5.3.5 Descarte de carga (load shedding)</h3>
+      <p>Quando nada mais funciona, os roteadores simplesmente <strong>descartam</strong> os pacotes que não conseguem tratar. A política de <em>qual</em> pacote descartar depende da aplicação: para transferência de arquivos, um pacote antigo vale mais que um novo (política <em>wine</em>, "velho é melhor"); para mídia em tempo real, um pacote novo vale mais que um velho (política <em>milk</em>, "novo é melhor"), pois pacotes atrasados ficam inúteis. Descarte mais inteligente exige que as aplicações marquem a importância dos pacotes. O <strong>RED</strong> (Random Early Detection) antecipa-se: ao detectar que o comprimento médio da fila ultrapassa um limiar, descarta aleatoriamente uma pequena fração dos pacotes <em>antes</em> de o buffer encher; como TCP interpreta perda como sinal de congestionamento, o emissor reduz a taxa — entregando implicitamente a mesma mensagem de um choke packet. RED é a opção quando os hosts não recebem sinais explícitos (ECN seria preferível quando disponível).</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §5.3 (pp. 392–404).</p>
+    </section>
+
+    <section class="content-section">
+      <h2>5.4 — Qualidade de Serviço (QoS)</h2>
+      <p>Algumas aplicações exigem garantias mais fortes que "o melhor possível". Uma solução simples é o <strong>overprovisioning</strong> (superdimensionar a rede), mas é caro. Mecanismos de <strong>qualidade de serviço</strong> permitem que uma rede de menor capacidade atenda às exigências das aplicações por um custo menor. Quatro questões precisam ser resolvidas: o que as aplicações precisam, como regular o tráfego que entra, como reservar recursos nos roteadores e se a rede pode aceitar mais tráfego com segurança. A Internet adota dois modelos: <strong>serviços integrados</strong> e <strong>serviços diferenciados</strong>.</p>
+
+      <h3>5.4.1 Requisitos das aplicações</h3>
+      <p>Um fluxo de pacotes da origem ao destino é um <strong>fluxo</strong> (flow), caracterizado por quatro parâmetros: <strong>banda</strong>, <strong>atraso</strong>, <strong>jitter</strong> (variação do atraso) e <strong>perda</strong>. Aplicações diferem muito: e-mail tolera tudo; transferência de arquivos quer banda alta mas tolera atraso; telefonia e videoconferência exigem atraso baixo; áudio e vídeo são extremamente sensíveis a jitter (poucos milissegundos já são audíveis), mas toleram alguma perda. A herança das categorias de QoS do ATM (taxa constante, taxa variável em tempo real, taxa variável fora de tempo real, taxa disponível) ainda é útil.</p>
+
+      <h3>5.4.2 Modelagem de tráfego (token bucket)</h3>
+      <p>Para garantir QoS, a rede precisa saber qual tráfego está sendo prometido. A <strong>modelagem de tráfego</strong> (traffic shaping) regula a taxa média e a "rajada" de um fluxo, formalizada num <strong>SLA</strong> (Service Level Agreement). Monitorar a conformidade é o <strong>policiamento de tráfego</strong> (traffic policing).</p>
+      <p>Os algoritmos <strong>leaky bucket</strong> (balde furado) e <strong>token bucket</strong> (balde de fichas) são equivalentes. No leaky bucket, a água (pacotes) sai a taxa constante <em>R</em>; o balde tem capacidade <em>B</em> e transborda se encher. No token bucket, fichas chegam a taxa <em>R</em> e acumulam até <em>B</em>; para enviar um pacote é preciso retirar fichas. Ambos limitam a taxa de longo prazo mas permitem rajadas de até <em>B</em>.</p>
+      <p>A duração da rajada máxima a velocidade <em>M</em> (taxa de pico de saída) satisfaz <em>B</em> + <em>RS</em> = <em>MS</em>, donde <em>S</em> = <em>B</em>/(<em>M</em> − <em>R</em>). Por exemplo, com <em>B</em> = 9600 KB, <em>M</em> = 125 MB/s e <em>R</em> = 25 MB/s, obtém-se <em>S</em> ≈ 9600/(125 − 25) = 96 ms (≈ 94 ms no exemplo do livro, considerando arredondamentos). Encadear um segundo token bucket após o primeiro reduz a taxa de pico das rajadas sem baixar a taxa de longo prazo.</p>
+
+      <h3>5.4.3 Escalonamento de pacotes</h3>
+      <p>Os <strong>algoritmos de escalonamento de pacotes</strong> alocam banda, espaço de buffer e ciclos de CPU entre fluxos. O mais simples é o <strong>FIFO</strong> (First-In First-Out), com descarte na cauda (tail drop) quando a fila enche; mas um fluxo agressivo pode monopolizar o roteador. O <strong>fair queueing</strong> (Nagle, 1987) dá uma fila por fluxo e as atende em round-robin. O <strong>WFQ</strong> (Weighted Fair Queueing) calcula o tempo de término <em>F<sub>i</sub></em> = max(<em>A<sub>i</sub></em>, <em>F<sub>i−1</sub></em>) + <em>L<sub>i</sub></em>/<em>W</em>, permitindo dar mais banda a fluxos com peso <em>W</em> maior (ex.: um servidor de vídeo). O <strong>deficit round robin</strong> aproxima o WFQ com custo O(1) por pacote.</p>
+
+      <h3>5.4.4 Controle de admissão</h3>
+      <p>As garantias de QoS são estabelecidas via <strong>controle de admissão</strong>: o usuário oferece um fluxo com seus requisitos e a rede aceita ou rejeita com base na capacidade e nos compromissos já assumidos. As reservas precisam ser feitas em todos os roteadores do caminho — um único roteador congestionado quebra a garantia —, o que motiva o <strong>roteamento de QoS</strong> (escolher rotas com capacidade sobrando). Os fluxos são descritos por uma <strong>especificação de fluxo</strong> (flow spec) com parâmetros como taxa e tamanho do token bucket, taxa de pico e tamanhos mínimo/máximo de pacote. Parekh e Gallagher mostraram como traduzir essa especificação em garantias de banda e atraso usando token buckets (<em>R</em>, <em>B</em>) na origem e WFQ nos roteadores: dando ao fluxo peso suficiente para drenar sua taxa <em>R</em>, garante-se banda mínima e atraso máximo limitado por <em>B</em>/<em>R</em>.</p>
+
+      <h3>5.4.5 Serviços integrados (IntServ)</h3>
+      <p>Os <strong>serviços integrados</strong> (RFCs 2205–2212, 1995–1997) são uma arquitetura baseada em fluxos voltada a multimídia uni e multicast. Seu protocolo visível é o <strong>RSVP</strong> (Resource reSerVation Protocol), que usa árvores multicast e <em>reverse path forwarding</em>: cada receptor envia uma mensagem de reserva árvore acima até o emissor, e cada roteador no caminho reserva a banda (via WFQ). A reserva é desacoplada da escolha do emissor, então um receptor pode trocar de canal mantendo a reserva. O ponto fraco é a escalabilidade: manter estado por fluxo em milhões de fluxos não escala e torna os roteadores vulneráveis a falhas — por isso o IntServ teve pouca adoção.</p>
+
+      <h3>5.4.6 Serviços diferenciados (DiffServ)</h3>
+      <p>Os <strong>serviços diferenciados</strong> (RFCs 2474, 2475) são <strong>baseados em classes</strong>, não em fluxos: implementam-se localmente em cada roteador, sem setup prévio nem estado por fluxo, e por isso escalam bem. Um domínio administrativo define classes de serviço com regras de encaminhamento por salto (<em>per-hop behaviors</em>); pacotes entram marcados no campo <em>Differentiated Services</em> do cabeçalho IP. O <strong>expedited forwarding</strong> (RFC 3246) define duas classes — regular e expressa — e a fila expressa tem prioridade, fazendo os pacotes expressos verem uma rede vazia (ideal para VoIP). O <strong>assured forwarding</strong> (RFC 2597) define quatro classes de prioridade (ouro, prata, bronze...) e três classes de descarte (baixa, média, alta), num total de 12 classes, usando token buckets para classificar o descarte e WFQ + RED nos roteadores.</p>
+
+      <div class="widget" data-quiz id="tb-quiz">
+        <p class="question">Cálculo de rajada (token bucket): com capacidade <em>B</em> = 6 Mb, taxa de fichas <em>R</em> = 2 Mb/s e taxa de pico <em>M</em> = 8 Mb/s, qual a duração da rajada máxima <em>S</em> = <em>B</em>/(<em>M</em>−<em>R</em>)?</p>
+        <ul class="options">
+          <li><button>0,75 s</button></li>
+          <li><button data-correct>1 s</button></li>
+          <li><button>3 s</button></li>
+          <li><button>6 s</button></li>
+        </ul>
+        <div class="explanation">S = 6/(8−2) = 6/6 = 1 s. Durante a rajada de 1 s, saem M·S = 8 Mb; desses, B = 6 Mb vieram do balde cheio e R·S = 2 Mb das fichas que chegaram durante a rajada.</div>
+      </div>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §5.4 (pp. 404–424).</p>
+    </section>
+
+    <section class="content-section">
+      <h2>5.5 — Interconexão de Redes (Internetworking)</h2>
+      <p>Na prática, há muitas redes diferentes (PANs, LANs, MANs, WANs; Ethernet, cabo, telefonia, 802.11, 802.16...) com protocolos distintos em cada camada. Conectar duas ou mais redes forma uma <strong>inter-rede</strong> (internet); a maior delas, com "I" maiúsculo, é a <strong>Internet</strong>. A heterogeneidade veio para ficar, e a lei de Metcalfe (valor ∝ <em>N</em>²) sempre dará incentivo para interligar redes menores.</p>
+
+      <h3>5.5.1 Como as redes diferem</h3>
+      <p>As redes diferem em vários aspectos expostos à camada de rede: serviço oferecido (orientado ou não a conexão), endereçamento, broadcast/multicast, tamanho máximo de pacote, ordenação, qualidade de serviço, confiabilidade, segurança e tarifação. Algumas diferenças podem ser contornadas com esforço (gerar pacotes separados, fragmentar e remontar); outras, como QoS forte × melhor esforço, são difíceis de reconciliar fim a fim.</p>
+
+      <h3>5.5.2 Como as redes podem ser conectadas</h3>
+      <p>Há duas escolhas: construir dispositivos que <strong>traduzem</strong> pacotes entre redes, ou adicionar uma <strong>camada comum</strong> de indireção sobre as redes diferentes. Cerf e Kahn (1974) defenderam a camada comum — a abordagem que se tornou TCP/IP e rendeu a eles o prêmio Turing de 2004. O IP fornece um formato universal de pacote reconhecido por quase toda rede. Dispositivos de interconexão: repetidores e hubs (camada física, só movem bits); bridges e switches (camada de enlace, conectam o mesmo tipo de rede via MAC); <strong>roteadores</strong> (camada de rede, conectam redes diferentes); e gateways (camadas superiores). Um <strong>roteador multiprotocolo</strong> lida com mais de um protocolo de rede. A tradução entre protocolos fundamentalmente diferentes (ex.: IPv4 e IPv6, que não são compatíveis) raramente funciona bem.</p>
+
+      <h3>5.5.3 Tunelamento</h3>
+      <p>Um caso especial tratável é quando origem e destino usam o mesmo tipo de rede, mas há uma rede diferente no meio — por exemplo, dois escritórios IPv6 ligados pela Internet IPv4. A solução é o <strong>tunelamento</strong>: o roteador multiprotocolo de origem <strong>encapsula</strong> o pacote IPv6 dentro de um pacote IPv4 endereçado ao roteador multiprotocolo de destino, que o desembrulha e entrega. O percurso IPv4 funciona como um grande "túnel"; apenas os roteadores das pontas precisam entender ambos os protocolos. A rede resultante é uma <strong>overlay</strong>. A limitação (ninguém no meio do túnel é alcançável) vira vantagem nas <strong>VPNs</strong> (Virtual Private Networks), túneis usados para segurança.</p>
+
+      <h3>5.5.4 Roteamento entre redes</h3>
+      <p>O roteamento numa inter-rede tem complicações extras: redes diferentes podem usar algoritmos distintos (estado de enlace × vetor de distância), métricas incomparáveis (atraso × custo monetário) e operadores que não querem revelar a topologia interna. A solução é uma hierarquia de dois níveis: dentro de cada rede usa-se um protocolo <strong>intradomínio</strong> (interior gateway protocol); entre redes, um protocolo <strong>interdomínio</strong> (exterior gateway protocol) comum — na Internet, o <strong>BGP</strong>. Cada rede operada independentemente é um <strong>Sistema Autônomo</strong> (AS). A escolha de rotas entre ASes é governada por <strong>política de roteamento</strong> (acordos comerciais entre ISPs, fronteiras legais etc.), e não pelo desempenho puro.</p>
+
+      <h3>5.5.5 Fragmentação de pacotes</h3>
+      <p>Cada rede impõe um tamanho máximo de pacote (1500 bytes na Ethernet, 2272 no 802.11, até 65.515 no IP). Quando um pacote grande precisa atravessar uma rede de MTU menor, há duas soluções. A <strong>descoberta do MTU do caminho</strong> (Path MTU Discovery) faz a origem descobrir o menor MTU do trajeto e nunca enviar pacotes maiores — mas o caminho pode mudar. A alternativa é <strong>fragmentar</strong>: a <strong>fragmentação transparente</strong> remonta os fragmentos no roteador de saída de cada rede (sobrecarrega o roteador e obriga todos os fragmentos a saírem pela mesma rota); a <strong>fragmentação não transparente</strong>, usada pelo IP, só remonta no destino final — cada fragmento leva número de pacote, deslocamento (offset) em bytes e um bit de fim de pacote, podendo ser refragmentado em redes de MTU ainda menor. Kent e Mogul (1987) argumentaram que a fragmentação prejudica o desempenho (perde-se o pacote inteiro se um fragmento se perde), motivando a preferência pela descoberta de MTU.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §5.5 (pp. 424–435).</p>
+    </section>
+
+    <section class="content-section">
+      <h2>5.6 — A Camada de Rede na Internet</h2>
+      <p>A cola que mantém a Internet unida é o <strong>IP</strong> (Internet Protocol), projetado desde o início para interconexão de redes. Seu papel é oferecer transporte de pacotes de melhor esforço (best-effort), sem garantia, da origem ao destino, independentemente de as máquinas estarem na mesma rede ou separadas por muitas outras. A Internet pode ser vista como uma coleção de Sistemas Autônomos (ASes) interligados; no topo estão as <strong>redes Tier 1</strong> (backbones), às quais se conectam ISPs, data centers e redes regionais. O RFC 1958 resume os princípios de projeto (faça funcionar, mantenha simples, explore modularidade, espere heterogeneidade, pense em escalabilidade etc.).</p>
+
+      <h3>5.6.1 O protocolo IPv4</h3>
+      <p>Um datagrama IPv4 tem um cabeçalho (parte fixa de 20 bytes mais opções de tamanho variável) e um corpo. Campos principais: <em>Version</em> (4); <em>IHL</em> (comprimento do cabeçalho em palavras de 32 bits); <em>Differentiated services</em> (antigo <em>Type of Service</em>; os 6 bits superiores marcam a classe de serviço — expedited/assured — e os 2 inferiores carregam ECN); <em>Total length</em> (cabeçalho + dados, máx. 65.535 bytes); <em>Identification</em> (identifica a que pacote um fragmento pertence); os bits <em>DF</em> (Don't Fragment, usado na descoberta do MTU do caminho) e <em>MF</em> (More Fragments); <em>Fragment offset</em> (posição do fragmento, em múltiplos de 8 bytes); <em>Time to live</em> (TtL — contador de saltos que limita a vida do pacote, evitando que ele circule para sempre); <em>Protocol</em> (qual protocolo de transporte — TCP, UDP...); <em>Header checksum</em> (recalculado a cada salto, pois o TtL muda); e os endereços de origem e destino (32 bits cada). O campo <em>Options</em> (segurança, roteamento de origem estrito/frouxo, record route, timestamp) caiu em desuso.</p>
+
+      <h3>5.6.2 Endereços IP, sub-redes, CIDR e NAT</h3>
+      <p>Cada host e roteador na Internet tem um endereço IP de 32 bits, que na verdade identifica uma <strong>interface de rede</strong>, não a máquina (um roteador tem várias). Os endereços são <strong>hierárquicos</strong>: a parte de rede (alta) é comum a todos os hosts de uma rede; a parte de host (baixa) varia. Uma rede corresponde a um bloco contíguo de endereços, o <strong>prefixo</strong>, escrito em notação decimal com pontos seguido de uma barra com o comprimento da parte de rede (ex.: 128.208.0.0/24). O comprimento do prefixo equivale a uma <strong>máscara de sub-rede</strong> de 1s (255.255.255.0), que combinada por AND com o endereço extrai a parte de rede. Roteadores encaminham com base apenas no prefixo, mantendo as tabelas pequenas.</p>
+      <p><strong>Sub-redes (subnetting):</strong> os números de rede são geridos pela <strong>ICANN</strong>, que delega blocos a autoridades regionais e ISPs. Uma organização pode dividir seu bloco em várias redes internas — <strong>sub-redes</strong> — que parecem uma só rede para o mundo externo. O roteador principal usa máscaras de sub-rede para decidir a qual sub-rede entregar cada pacote, e as divisões podem ser alteradas sem contatar a ICANN.</p>
+      <p><strong>CIDR (Classless InterDomain Routing):</strong> mesmo com alocação eficiente, persiste a explosão de tabelas de roteamento. Roteadores no núcleo (a <em>default-free zone</em>) precisam saber a rota para toda rede. O CIDR (RFC 4632) combina múltiplos prefixos pequenos contíguos num único prefixo maior — <strong>agregação de rotas</strong> (o prefixo resultante é um <em>supernet</em>). Permite ainda prefixos sobrepostos, com a regra do <strong>prefixo mais longo</strong> (longest matching prefix): o pacote segue a rota mais específica que casa com seu endereço. Antes de 1993 usava-se o <strong>endereçamento por classes</strong> (classful): classe A (/8), B (/16), C (/24), D (multicast) e E (reservada). O "problema dos três ursos" — classe B grande demais, classe C pequena demais — desperdiçava endereços e motivou subnetting e CIDR. Endereços especiais: 0.0.0.0 (este host), 255.255.255.255 (broadcast local) e 127.x.y.z (loopback).</p>
+      <p><strong>NAT (Network Address Translation):</strong> como endereços IPv4 são escassos (RFC 3022), o NAT permite que toda uma rede interna compartilhe um único (ou poucos) endereço(s) público(s). Internamente usam-se faixas privadas reservadas — 10.0.0.0/8, 172.16.0.0/12 e 192.168.0.0/16 — que nunca aparecem na Internet. Ao sair, a <strong>NAT box</strong> (frequentemente combinada com firewall ou no roteador ADSL) substitui o endereço interno pelo público. Para mapear as respostas de volta, o NAT explora a porta TCP/UDP de origem (16 bits): ele reescreve a porta de origem por um índice numa tabela de tradução de até 65.536 entradas, que guarda o endereço e a porta internos originais. Críticas dos puristas: o NAT viola o modelo de que cada endereço IP identifica uma máquina única no mundo; quebra a conectividade fim a fim (conexões de entrada não solicitadas falham — daí técnicas de <em>NAT traversal</em>); e transforma a Internet, não orientada a conexão, numa rede quase orientada a conexão, já que a NAT box mantém estado por conexão.</p>
+
+      <div class="widget" id="cidr-widget">
+        <h4>Calculadora de sub-redes CIDR</h4>
+        <label for="cidr-ip">Endereço IPv4 (ex.: 192.168.1.10)</label>
+        <input type="text" id="cidr-ip" value="192.168.1.10" style="width:60%;padding:.4rem;background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:6px">
+        <label for="cidr-prefix">Prefixo /x (0–32)</label>
+        <input type="number" id="cidr-prefix" value="24" min="0" max="32" style="width:80px;padding:.4rem;background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:6px">
+        <button id="cidr-calc">Calcular</button>
+        <table id="cidr-out"></table>
+        <p class="result" id="cidr-msg"></p>
+      </div>
+
+      <div class="widget" id="nat-widget">
+        <h4>Demonstração de NAT</h4>
+        <p>IP público da NAT box: <code>198.60.42.12</code>. Escolha um host interno, clique em "Enviar pacote" e veja a NAT box criar o mapeamento porta interna → porta externa. Clique em "Resposta" para ver o pacote de volta sendo mapeado para o host correto.</p>
+        <label for="nat-host">Host interno</label>
+        <select id="nat-host" style="padding:.4rem;background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:6px">
+          <option value="10.0.0.1">10.0.0.1</option>
+          <option value="10.0.0.2">10.0.0.2</option>
+          <option value="10.0.0.3">10.0.0.3</option>
+        </select>
+        <button id="nat-send">Enviar pacote</button>
+        <button id="nat-reply" disabled>Resposta do servidor</button>
+        <button id="nat-reset">Limpar tabela</button>
+        <table id="nat-table"><tr><th>Interno (IP:porta)</th><th>Externo (IP:porta)</th><th>Estado</th></tr></table>
+        <p class="result" id="nat-msg"></p>
+      </div>
+
+      <h3>5.6.3 IPv6</h3>
+      <p>O IPv4 tornou-se vítima do próprio sucesso: o espaço de endereços está esgotando (os últimos blocos /8 foram alocados pela ICANN por volta de 2011–2012). A solução de longo prazo é o <strong>IPv6</strong> (RFCs 2460–2466). Suas principais melhorias: <strong>endereços de 128 bits</strong> (≈ 3×10<sup>38</sup>, virtualmente inesgotáveis), escritos como oito grupos de quatro dígitos hexadecimais separados por dois-pontos, com zeros à esquerda omitidos e um <code>::</code> substituindo grupos de zeros (ex.: <code>8000::123:4567:89AB:CDEF</code>); <strong>cabeçalho simplificado</strong>, com apenas 7 campos (versus 13 no IPv4), o que acelera o processamento; e melhor suporte a <strong>cabeçalhos de extensão</strong> opcionais (hop-by-hop, opções de destino, roteamento, fragmentação, autenticação, payload cifrado). Campos do cabeçalho fixo: <em>Version</em>, <em>Differentiated services</em> (com ECN), <em>Flow label</em> (rotula grupos de pacotes do mesmo fluxo — uma pseudoconexão), <em>Payload length</em>, <em>Next header</em> (indica o próximo cabeçalho de extensão ou o protocolo de transporte), <em>Hop limit</em> (equivalente ao TtL) e os endereços de origem e destino (16 bytes cada).</p>
+      <p>O IPv6 <strong>removeu</strong> o IHL (cabeçalho de tamanho fixo), o campo de protocolo (substituído por <em>Next header</em>), os campos de fragmentação do cabeçalho fixo (no IPv6, só a origem fragmenta, via descoberta de MTU; o tamanho mínimo subiu para 1280 bytes) e o <strong>checksum</strong> (deixado para as camadas de enlace e de transporte). O IPv6 não é compatível com o IPv4, mas é compatível com os protocolos auxiliares (TCP, UDP, ICMP, OSPF, BGP, DNS), com ajustes para os endereços maiores. A implantação tem sido o calcanhar de Aquiles do IPv6: ainda é uma fração pequena da Internet, e a transição se dá via <strong>túneis</strong> entre "ilhas" IPv6 sobre IPv4 e hosts <em>dual-stack</em>.</p>
+
+      <h3>5.6.4 Protocolos de controle da Internet</h3>
+      <p>Além do IP, a Internet usa vários protocolos de controle na camada de rede: ICMP, ARP e DHCP.</p>
+      <p><strong>ICMP (Internet Control Message Protocol):</strong> quando algo inesperado ocorre no processamento de um pacote, o roteador reporta ao emissor via ICMP (cada mensagem encapsulada num pacote IP). Tipos principais: DESTINATION UNREACHABLE (não foi possível entregar; ou DF impedindo fragmentação), TIME EXCEEDED (TtL chegou a zero — base da ferramenta <strong>traceroute</strong>, que envia pacotes com TtL crescente para mapear os roteadores do caminho), PARAMETER PROBLEM, SOURCE QUENCH (antigo choke packet, em desuso), REDIRECT, ECHO e ECHO REPLY (base do <strong>ping</strong>), TIMESTAMP e ROUTER ADVERTISEMENT/SOLICITATION.</p>
+      <p><strong>ARP (Address Resolution Protocol, RFC 826):</strong> mapeia endereços IP para endereços de enlace (ex.: MAC Ethernet de 48 bits), que as NICs realmente usam. Para descobrir o MAC de um IP na mesma rede, o host envia um <strong>broadcast</strong> ARP perguntando "quem tem o IP X?"; só a máquina dona responde com seu MAC. Os resultados são guardados num cache ARP. Variantes: o <strong>gateway padrão</strong> (default gateway) é o roteador para onde se envia o tráfego fora da rede; o <strong>gratuitous ARP</strong> anuncia o próprio mapeamento (e detecta conflitos de IP); e o <strong>proxy ARP</strong> faz um roteador responder por um host que está em outra rede.</p>
+      <p><strong>DHCP (Dynamic Host Configuration Protocol, RFCs 2131/2132):</strong> configura hosts automaticamente. Ao iniciar, a máquina (que tem só o endereço de enlace, sem IP) faz um broadcast DHCP DISCOVER; um servidor DHCP responde com DHCP OFFER, alocando um IP livre. Para evitar perda permanente de endereços, a alocação é por <strong>aluguel</strong> (leasing) de tempo fixo, que o host renova antes de expirar. O DHCP também entrega máscara de rede, gateway padrão e endereços de servidores DNS/tempo, substituindo RARP e BOOTP.</p>
+
+      <h3>5.6.5 Comutação de rótulos e MPLS</h3>
+      <p>O <strong>MPLS</strong> (MultiProtocol Label Switching, RFC 3031), muito usado por ISPs, está "perigosamente próximo" da comutação de circuitos. Ele adiciona um <strong>rótulo</strong> (label) de 20 bits na frente de cada pacote; o encaminhamento passa a ser por esse rótulo (um índice numa tabela), não pelo endereço de destino — o que é muito rápido. O cabeçalho MPLS de 4 bytes tem os campos <em>Label</em>, <em>QoS</em> (classe de serviço), <em>S</em> (bit de pilha, para empilhar rótulos) e <em>TtL</em>. Fica entre as camadas 3 e 2 (por isso chamado de "camada 2.5"). Um <strong>LER</strong> (Label Edge Router) coloca o rótulo na borda da rede MPLS; os <strong>LSRs</strong> (Label Switched Routers) internos trocam o rótulo a cada salto (label swapping); na saída, o rótulo é removido e o pacote IP segue normalmente. Roteadores agrupam fluxos com mesmo destino/classe numa <strong>FEC</strong> (Forwarding Equivalence Class), compartilhando um rótulo. Diferente de circuitos virtuais tradicionais, o MPLS não envolve os usuários no setup: os rótulos são estabelecidos por protocolos de controle separados do encaminhamento.</p>
+
+      <h3>5.6.6 OSPF — protocolo de roteamento interior (intradomínio)</h3>
+      <p>Dentro de um AS usa-se um protocolo <strong>intradomínio</strong> (interior gateway protocol). Os primeiros usavam vetor de distância (o <strong>RIP</strong>, baseado em Bellman-Ford), mas sofriam com convergência lenta e contagem ao infinito. Em 1988 o IETF criou o <strong>OSPF</strong> (Open Shortest Path First, RFC 2328), um protocolo de <strong>estado de enlace</strong> aparentado do IS-IS. O OSPF representa a rede como um grafo dirigido com pesos e roda Dijkstra em cada roteador; quando há vários caminhos de mesmo custo, usa <strong>ECMP</strong> (Equal Cost MultiPath) para balancear carga. Suporta enlaces ponto a ponto e redes de broadcast/multiacesso. Para escalar, divide o AS em <strong>áreas</strong> numeradas; toda área conecta-se à <strong>área de backbone</strong> (área 0). Tipos de roteador: interno (todo dentro de uma área), <strong>area border router</strong> (resume destinos de uma área e injeta nas outras), backbone router e <strong>AS boundary router</strong> (injeta rotas externas de outros ASes). O OSPF usa cinco tipos de mensagem (HELLO, LINK STATE UPDATE, LINK STATE ACK, DATABASE DESCRIPTION, LINK STATE REQUEST) e elege um <strong>roteador designado</strong> em cada LAN para evitar que todos conversem com todos.</p>
+
+      <h3>5.6.7 BGP — protocolo de roteamento exterior (interdomínio)</h3>
+      <p>Entre ASes usa-se o <strong>BGP</strong> (Border Gateway Protocol, RFC 4271). Ao contrário dos protocolos intradomínio (que só querem mover pacotes eficientemente), o roteamento interdomínio precisa lidar com <strong>política</strong>: questões comerciais, de segurança e legais. Exemplos de restrições: não carregar tráfego comercial numa rede educacional; preferir um provedor mais barato; evitar trafegar por certos países. As relações de negócio centrais são o <strong>trânsito</strong> (transit — um cliente paga um provedor para alcançar toda a Internet) e o <strong>peering</strong> (dois ASes trocam tráfego diretamente, de graça, mas só para os destinos em suas próprias redes — peering não é transitivo). ASes folha (stub) com uma única conexão nem precisam rodar BGP (usam rota padrão); empresas conectadas a vários ISPs fazem <strong>multihoming</strong> para confiabilidade.</p>
+      <p>O BGP é um protocolo de <strong>vetor de caminho</strong> (path vector): em vez de só o custo, cada rota carrega o <strong>AS path</strong> completo (a sequência de ASes percorridos) e o próximo salto. Isso permite detectar laços (um roteador descarta uma rota cujo AS já aparece no caminho) e evita laços de longa duração — embora o BGP ainda possa convergir lentamente. Cada roteador, ao anunciar uma rota para fora, prefixa seu próprio número de AS. Pares de roteadores BGP comunicam-se sobre conexões TCP. Distingue-se o <strong>eBGP</strong> (external, entre ASes) do <strong>iBGP</strong> (internal, propagando rotas dentro de um ISP). Estratégias comuns de escolha: preferir rotas via peers (grátis) a rotas via trânsito (pagas); preferir clientes pagantes; preferir AS paths mais curtos; e o <strong>hot-potato routing</strong> (early exit), em que o ISP entrega o pacote ao próximo AS o mais rápido possível para economizar recursos — o que tende a tornar as rotas assimétricas.</p>
+
+      <h3>5.6.8 Multicast na Internet</h3>
+      <p>O IP suporta comunicação um-para-muitos (<strong>multicast</strong>) via endereços classe D (28 bits para o grupo, mais de 250 milhões de grupos possíveis). A faixa 224.0.0.0/24 é reservada para multicast local (sem roteamento; ex.: 224.0.0.1 = todos os sistemas na LAN, 224.0.0.5 = todos os roteadores OSPF). Para grupos com membros em redes distintas, os roteadores precisam saber quem pertence a cada grupo, o que é feito pelo <strong>IGMP</strong> (Internet Group Management Protocol, RFC 3376). As árvores de distribuição são construídas pelo <strong>PIM</strong> (Protocol Independent Multicast): PIM Dense Mode (reverse path forwarding podado, para grupos densos), PIM Sparse Mode (árvores baseadas em núcleo, para grupos esparsos) e Source-Specific Multicast PIM (um único emissor).</p>
+
+      <h3>5.6.9 IP móvel</h3>
+      <p>O <strong>IP móvel</strong> (RFC 3344 para IPv4) permite que um host mantenha seu endereço base ao se deslocar. Cada site cria um <strong>agente base</strong> (home agent). Ao chegar num site visitado, o host obtém um <strong>care of address</strong> (via DHCP ou um agente estrangeiro) e o registra com o agente base. Pacotes endereçados ao endereço base são interceptados pelo agente base — que usa <strong>proxy ARP</strong> para responder no lugar do host ausente — e <strong>tunelados</strong> (encapsulados em outro cabeçalho IP) até o care of address. O host responde diretamente ao remetente usando o endereço base como origem; o custo é o <strong>roteamento triangular</strong>. Complicações práticas: NAT boxes exigem encapsular em UDP, e a <strong>filtragem de ingresso</strong> (ingress filtering) de alguns ISPs descarta pacotes com origem "fora do lugar". O IPv6 melhora isso com otimização de rota (caminho direto após os primeiros pacotes), definida no RFC 3775; a mobilidade de rede (ex.: aviões com Wi-Fi) está no RFC 3963.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §5.6 (pp. 436–488).</p>
+    </section>
+
+    <section class="conclusion">
+      <h2>Conclusão</h2>
+      <p>A camada de rede oferece serviços à camada de transporte baseados em <strong>datagramas</strong> ou <strong>circuitos virtuais</strong>; em ambos, sua função central é rotear pacotes da origem ao destino — decisão tomada pacote a pacote nas redes de datagrama, e uma única vez no setup nas de circuito virtual.</p>
+      <p>Existem muitos <strong>algoritmos de roteamento</strong>: a inundação é simples; a maioria busca o caminho mais curto e se adapta às mudanças de topologia. Os dois principais são o <strong>vetor de distância</strong> (simples, mas com convergência lenta e contagem ao infinito) e o <strong>estado de enlace</strong> (mais memória/CPU, sem o problema de convergência). Hierarquia, mobilidade, broadcast, multicast e anycast completam o repertório.</p>
+      <p>Redes congestionam facilmente; combate-se isso provisionando capacidade, escolhendo rotas descongestionadas, recusando tráfego (admissão), sinalizando para os emissores reduzirem (ECN, choke packets, RED) e descartando carga. Para ir além e <strong>garantir qualidade de serviço</strong>, combinam-se modelagem de tráfego (token bucket), escalonamento (WFQ) e reserva de recursos — nos modelos IntServ (com RSVP) e DiffServ.</p>
+      <p>Como as redes diferem, a <strong>interconexão</strong> exige uma camada comum (IP), com tunelamento e fragmentação para contornar as diferenças. Na Internet, isso se concretiza no <strong>IP</strong> e seus protocolos de controle (ICMP, ARP, DHCP), no endereçamento com <strong>CIDR</strong> e no paliativo <strong>NAT</strong>, no <strong>MPLS</strong> orientado a conexão, no roteamento intradomínio (<strong>OSPF</strong>) e interdomínio (<strong>BGP</strong>, guiado por política), e na lenta migração para o <strong>IPv6</strong>, motivada pelo esgotamento dos endereços IPv4.</p>
+    </section>
+
+    <section class="exercises">
+      <h2>Exercícios</h2>
+
+      <div class="quiz" data-quiz>
+        <p class="question">1. Em qual afirmação as redes de datagrama e de circuito virtual diferem corretamente?</p>
+        <ul class="options">
+          <li><button data-correct>Numa rede de datagrama cada pacote leva o endereço de destino completo; numa de circuito virtual leva um número curto de VC.</button></li>
+          <li><button>A rede de datagrama exige fase de setup antes de enviar dados.</button></li>
+          <li><button>A queda de um roteador numa rede de datagrama derruba todos os fluxos que passavam por ele.</button></li>
+          <li><button>O circuito virtual roteia cada pacote de forma independente.</button></li>
+        </ul>
+        <div class="explanation">Datagramas carregam o endereço completo e são roteados independentemente; VCs carregam um identificador curto e seguem uma rota fixada no setup. A queda de roteador é fatal aos VCs, não aos datagramas.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">2. Por que "más notícias viajam devagar" no roteamento por vetor de distância?</p>
+        <ul class="options">
+          <li><button>Porque o estado de enlace inunda LSPs lentamente.</button></li>
+          <li><button data-correct>Porque um roteador pode achar que ainda alcança o destino por um vizinho que, na verdade, dependia dele — e as distâncias sobem de um em um a cada troca (contagem ao infinito).</button></li>
+          <li><button>Porque o Dijkstra recalcula toda a árvore a cada pacote.</button></li>
+          <li><button>Porque o split horizon impede qualquer atualização.</button></li>
+        </ul>
+        <div class="explanation">Quando X diz a Y que tem um caminho, Y não sabe se ele próprio está nesse caminho. Por isso as distâncias incrementam lentamente até o "infinito". Split horizon com poisoned reverse mitiga, mas não resolve em geral.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">3. (CIDR) Quantos endereços contém o bloco agregado 194.24.0.0/19?</p>
+        <ul class="options">
+          <li><button>2048</button></li>
+          <li><button>4096</button></li>
+          <li><button data-correct>8192</button></li>
+          <li><button>16384</button></li>
+        </ul>
+        <div class="explanation">/19 deixa 32−19 = 13 bits de host, logo 2¹³ = 8192 endereços. É exatamente o agregado que cobre Cambridge (/21), Edinburgh (/22), Oxford (/20) e um /22 livre no exemplo do livro.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">4. (Token bucket) Um balde recebe uma ficha a cada 5 µs; cada ficha libera um pacote de 48 bytes. Qual a taxa de dados sustentável máxima?</p>
+        <ul class="options">
+          <li><button>9,6 Mbps</button></li>
+          <li><button data-correct>76,8 Mbps</button></li>
+          <li><button>48 Mbps</button></li>
+          <li><button>384 Mbps</button></li>
+        </ul>
+        <div class="explanation">Uma ficha a cada 5 µs = 200.000 pacotes/s. Cada pacote = 48 bytes = 384 bits. Taxa = 200.000 × 384 = 76,8 Mbps.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">5. Por que o BGP é dito orientado a política, e não a desempenho?</p>
+        <ul class="options">
+          <li><button>Porque sempre escolhe o caminho de menor atraso.</button></li>
+          <li><button data-correct>Porque a escolha de rotas entre ASes reflete acordos comerciais, segurança e leis — não a métrica de menor custo, que nem é comparável entre ASes.</button></li>
+          <li><button>Porque mede a banda de cada enlace em tempo real.</button></li>
+          <li><button>Porque usa Dijkstra sobre a topologia global.</button></li>
+        </ul>
+        <div class="explanation">Métricas internas de ASes distintos não são comparáveis (e muitas vezes confidenciais). O BGP carrega o AS path e a escolha é guiada por política: preferir peers (grátis) a trânsito (pago), preferir clientes pagantes, hot-potato routing etc.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">6. (Dissertativa) Compare estado de enlace e vetor de distância em convergência, memória e informação trocada.</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer"><strong>Vetor de distância:</strong> cada roteador troca com os vizinhos apenas seu vetor de distâncias (a melhor distância a cada destino); usa pouca memória, mas converge devagar e sofre da contagem ao infinito. <strong>Estado de enlace:</strong> cada roteador inunda toda a rede com os custos de seus enlaces (LSPs), de modo que todos conhecem a topologia completa e rodam Dijkstra localmente; usa mais memória (∝ <em>kn</em>) e CPU, mas converge rápido e não tem o problema da convergência lenta. Por isso a ARPANET migrou de vetor de distância para estado de enlace em 1979.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">7. (Dissertativa) Cite três críticas dos puristas ao NAT.</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">(1) Viola o modelo de que cada endereço IP identifica unicamente uma máquina no mundo (milhares de máquinas usam 10.0.0.1). (2) Quebra a conectividade fim a fim: conexões de entrada não solicitadas falham, pois o mapeamento na NAT box só é criado por pacotes de saída — daí a necessidade de técnicas de NAT traversal. (3) Transforma a Internet, não orientada a conexão, em algo quase orientado a conexão, pois a NAT box mantém estado por conexão (e perde tudo se reiniciar). Outras: viola a independência entre camadas (a camada de rede inspeciona portas TCP/UDP, da camada de transporte) e quebra protocolos como FTP que embutem endereços IP no payload.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">8. (Dissertativa) Liste três diferenças entre os cabeçalhos IPv4 e IPv6.</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">(1) <strong>Endereços:</strong> 32 bits no IPv4, 128 bits no IPv6 (≈ 3×10³⁸). (2) <strong>Cabeçalho:</strong> o IPv4 tem 13 campos e tamanho variável (IHL); o IPv6 tem cabeçalho fixo de 40 bytes com 7 campos, usando cabeçalhos de extensão opcionais — o que acelera o processamento. (3) <strong>Fragmentação:</strong> no IPv4 roteadores podem fragmentar; no IPv6 só a origem fragmenta (via Path MTU Discovery), e os campos de fragmentação saíram do cabeçalho fixo. Além disso, o IPv6 removeu o <em>checksum</em> (deixado às camadas de enlace e transporte) e substituiu o campo <em>Protocol</em> por <em>Next header</em>.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">9. Por que a fragmentação IP (não transparente) é considerada prejudicial ao desempenho, motivando a descoberta do MTU do caminho?</p>
+        <ul class="options">
+          <li><button>Porque os roteadores não conseguem remontar fragmentos.</button></li>
+          <li><button data-correct>Porque, se um único fragmento se perde, o pacote inteiro é descartado; além do overhead de cabeçalhos por fragmento.</button></li>
+          <li><button>Porque a fragmentação só funciona em redes de circuito virtual.</button></li>
+          <li><button>Porque o IPv4 proíbe pacotes maiores que 1500 bytes.</button></li>
+        </ul>
+        <div class="explanation">Kent e Mogul (1987) mostraram que a perda de um fragmento força a retransmissão do pacote inteiro, e os cabeçalhos de fragmento adicionam overhead. Por isso o IPv6 e a Internet moderna preferem a descoberta de MTU, fazendo a origem enviar pacotes já no tamanho certo.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">10. (Dissertativa) Numa topologia em linha A—B—C, descreva o ciclo de contagem ao infinito quando o enlace A—B cai, e como o split horizon ajuda neste caso.</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">Sem split horizon: ao cair A—B, B perde a rota direta para A, mas C ainda anuncia "alcanço A em 2 saltos" (rota que, na verdade, passava por B). B então acredita alcançar A via C em 3 saltos; na troca seguinte C, vendo B em 3, atualiza para 4 via B; e assim sucessivamente, subindo de um em um até o teto "infinito". Com <strong>split horizon (poisoned reverse)</strong>: C não anuncia a B a rota cujo próximo salto é o próprio B (anuncia ∞ nesse sentido); assim B não é enganado, e tanto B quanto C convergem rapidamente para ∞ — a má notícia é contida sem o loop. (Heurística eficaz neste caso de 3 nós, mas não resolve todos os casos em topologias maiores.)</div>
+      </div>
+    </section>
+
+    <section class="bibliography">
+      <h2>Bibliografia</h2>
+      <ul>
+        <li>TANENBAUM, A. S.; WETHERALL, D. J. <em>Computer Networks</em>. 5ª ed. Boston: Pearson/Prentice Hall, 2011. Capítulo 5 — The Network Layer (pp. 355–494).</li>
+        <li>KUROSE, J. F.; ROSS, K. W. <em>Computer Networking: A Top-Down Approach</em>. Pearson — capítulo "The Network Layer" (plano de dados e plano de controle).</li>
+        <li>FULLER, V.; LI, T. <em>Classless Inter-domain Routing (CIDR): The Internet Address Assignment and Aggregation Plan</em>. RFC 4632, IETF, 2006. Disponível em: <a href="https://www.rfc-editor.org/rfc/rfc4632">https://www.rfc-editor.org/rfc/rfc4632</a></li>
+        <li>MOY, J. <em>OSPF Version 2</em>. RFC 2328, IETF, 1998. Disponível em: <a href="https://www.rfc-editor.org/rfc/rfc2328">https://www.rfc-editor.org/rfc/rfc2328</a></li>
+        <li>REKHTER, Y.; LI, T.; HARES, S. (Eds.). <em>A Border Gateway Protocol 4 (BGP-4)</em>. RFC 4271, IETF, 2006. Disponível em: <a href="https://www.rfc-editor.org/rfc/rfc4271">https://www.rfc-editor.org/rfc/rfc4271</a></li>
+        <li>DEERING, S.; HINDEN, R. <em>Internet Protocol, Version 6 (IPv6) Specification</em>. RFC 8200 (atualiza a RFC 2460), IETF, 2017. Disponível em: <a href="https://www.rfc-editor.org/rfc/rfc8200">https://www.rfc-editor.org/rfc/rfc8200</a></li>
+        <li>Cloudflare Learning Center. <em>What is routing? | IP routing</em>. Disponível em: <a href="https://www.cloudflare.com/learning/network-layer/what-is-routing/">https://www.cloudflare.com/learning/network-layer/what-is-routing/</a></li>
+        <li>Wikipédia. <em>Network address translation</em>. Disponível em: <a href="https://en.wikipedia.org/wiki/Network_address_translation">https://en.wikipedia.org/wiki/Network_address_translation</a></li>
+      </ul>
+    </section>
+    <nav class="chapter-nav">
+      <a href="cap4.html">← Capítulo anterior</a>
+      <a href="cap6.html">Próximo capítulo →</a>
+    </nav>
+  </main>
+  <script src="../assets/widgets.js"></script>
+  <script>
+  // ===== Widget: Dijkstra passo a passo (grafo fixo de 6 nós) =====
+  (function(){
+    const svg = document.getElementById('dij-svg');
+    if (!svg) return;
+    const NS = 'http://www.w3.org/2000/svg';
+    const nodes = {
+      A:{x:40,y:110}, B:{x:140,y:40}, C:{x:140,y:180},
+      D:{x:260,y:40}, E:{x:260,y:180}, F:{x:380,y:110}
+    };
+    const edges = [
+      ['A','B',7],['A','C',9],['B','C',10],['B','D',15],
+      ['C','E',11],['D','E',6],['D','F',6],['E','F',9]
+    ];
+    const adj = {};
+    Object.keys(nodes).forEach(n => adj[n]=[]);
+    edges.forEach(([u,v,w]) => { adj[u].push([v,w]); adj[v].push([u,w]); });
+
+    let dist, perm, prev, finished, done;
+    function reset(){
+      dist = {}; perm = {}; prev = {};
+      Object.keys(nodes).forEach(n => { dist[n]=Infinity; perm[n]=false; prev[n]=null; });
+      dist.A = 0; finished = null; done = false;
+      document.getElementById('dij-msg').textContent = 'Origem A com distância 0. Demais nós tentativos em ∞.';
+      render();
+    }
+    function step(){
+      if (done) return;
+      // pick smallest tentative
+      let u=null, best=Infinity;
+      Object.keys(nodes).forEach(n => { if(!perm[n] && dist[n]<best){best=dist[n];u=n;} });
+      if (u===null){ done=true; document.getElementById('dij-msg').textContent='Concluído: todos alcançáveis foram finalizados.'; finished=null; render(); return; }
+      perm[u]=true; finished=u;
+      adj[u].forEach(([v,w]) => { if(!perm[v] && dist[u]+w<dist[v]){ dist[v]=dist[u]+w; prev[v]=u; } });
+      document.getElementById('dij-msg').textContent = 'Finalizado '+u+' (distância '+dist[u]+'). Vizinhos relaxados.';
+      if (Object.keys(nodes).every(n=>perm[n]||dist[n]===Infinity)) {
+        // check still tentative reachable
+      }
+      render();
+    }
+    function render(){
+      svg.innerHTML='';
+      edges.forEach(([u,v,w])=>{
+        const ln=document.createElementNS(NS,'line');
+        ln.setAttribute('x1',nodes[u].x); ln.setAttribute('y1',nodes[u].y);
+        ln.setAttribute('x2',nodes[v].x); ln.setAttribute('y2',nodes[v].y);
+        ln.setAttribute('stroke','#4a5560'); ln.setAttribute('stroke-width','1.5');
+        svg.appendChild(ln);
+        const tx=document.createElementNS(NS,'text');
+        tx.setAttribute('x',(nodes[u].x+nodes[v].x)/2); tx.setAttribute('y',(nodes[u].y+nodes[v].y)/2-3);
+        tx.setAttribute('fill','#9aa5ad'); tx.setAttribute('font-size','11'); tx.textContent=w;
+        svg.appendChild(tx);
+      });
+      Object.keys(nodes).forEach(n=>{
+        const c=document.createElementNS(NS,'circle');
+        c.setAttribute('cx',nodes[n].x); c.setAttribute('cy',nodes[n].y); c.setAttribute('r',16);
+        c.setAttribute('fill', n===finished ? '#e0a458' : (perm[n] ? '#4fb3a9' : '#232b33'));
+        c.setAttribute('stroke','#0f1419'); c.setAttribute('stroke-width','2');
+        svg.appendChild(c);
+        const t=document.createElementNS(NS,'text');
+        t.setAttribute('x',nodes[n].x); t.setAttribute('y',nodes[n].y+4);
+        t.setAttribute('text-anchor','middle'); t.setAttribute('font-size','13');
+        t.setAttribute('fill', perm[n]||n===finished ? '#08211e' : '#e6e1d7'); t.textContent=n;
+        svg.appendChild(t);
+      });
+      const tbl=document.getElementById('dij-table');
+      let h='<tr><th>Nó</th>'+Object.keys(nodes).map(n=>'<th>'+n+'</th>').join('')+'</tr>';
+      h+='<tr><td>Distância</td>'+Object.keys(nodes).map(n=>'<td>'+(dist[n]===Infinity?'∞':dist[n])+(perm[n]?' ✓':'')+'</td>').join('')+'</tr>';
+      h+='<tr><td>Anterior</td>'+Object.keys(nodes).map(n=>'<td>'+(prev[n]||'–')+'</td>').join('')+'</tr>';
+      tbl.innerHTML=h;
+    }
+    document.getElementById('dij-next').addEventListener('click',step);
+    document.getElementById('dij-reset').addEventListener('click',reset);
+    reset();
+  })();
+
+  // ===== Widget: Vetor de distância — contagem ao infinito (A—B—C) =====
+  (function(){
+    const tbl = document.getElementById('dv-table');
+    if (!tbl) return;
+    const msg = document.getElementById('dv-msg');
+    const shBox = document.getElementById('dv-sh');
+    const INF = 16; // "infinito" prático
+    // distâncias até A vistas por B e por C; via = vizinho usado
+    let bDist, bVia, cDist, broken, exchange;
+    function reset(){
+      bDist=1; bVia='A'; cDist=2; cVia='B'; broken=false; exchange=0;
+      msg.textContent='Rede estável: B alcança A em 1 salto (direto); C em 2 saltos (via B).';
+      render();
+    }
+    let cVia;
+    function brk(){
+      if (broken) return;
+      broken=true; bDist=INF; bVia='–'; exchange=0;
+      msg.textContent='Enlace A—B quebrado: B perde a rota direta para A. Próximas trocas mostram a contagem.';
+      render();
+    }
+    function step(){
+      if (!broken){ msg.textContent='Quebre o enlace A—B primeiro.'; return; }
+      exchange++;
+      const sh = shBox.checked;
+      // C anuncia a B sua distância para A. Com split horizon, C não anuncia a B a rota cujo próximo salto é B.
+      const cAdvToB = (sh && cVia==='B') ? INF : cDist;
+      // B anuncia a C
+      const bAdvToC = (sh && bVia==='C') ? INF : bDist;
+      // B recompõe: rota direta sumiu; só pode ir via C
+      const newB = Math.min(INF, cAdvToB + 1);
+      const newBvia = newB<INF ? 'C' : '–';
+      // C recompõe: via B
+      const newC = Math.min(INF, bAdvToC + 1);
+      const newCvia = newC<INF ? 'B' : '–';
+      bDist=newB; bVia=newBvia; cDist=newC; cVia=newCvia;
+      if (sh && bDist>=INF && cDist>=INF){
+        msg.textContent='Troca '+exchange+': com split horizon, ambos chegam a ∞ — a má notícia foi contida (sem loop).';
+      } else if (bDist>=INF && cDist>=INF){
+        msg.textContent='Troca '+exchange+': distâncias atingiram o teto "∞" ('+INF+').';
+      } else {
+        msg.textContent='Troca '+exchange+': B e C incrementam mutuamente as distâncias para A (loop de má notícia).';
+      }
+      render();
+    }
+    function render(){
+      tbl.innerHTML='<tr><th>Roteador</th><th>Distância até A</th><th>Próximo salto</th></tr>'+
+        '<tr><td>A</td><td>0</td><td>—</td></tr>'+
+        '<tr><td>B</td><td>'+(bDist>=INF?'∞':bDist)+'</td><td>'+bVia+'</td></tr>'+
+        '<tr><td>C</td><td>'+(cDist>=INF?'∞':cDist)+'</td><td>'+cVia+'</td></tr>';
+    }
+    document.getElementById('dv-break').addEventListener('click',brk);
+    document.getElementById('dv-step').addEventListener('click',step);
+    document.getElementById('dv-reset').addEventListener('click',reset);
+    shBox.addEventListener('change',reset);
+    reset();
+  })();
+
+  // ===== Widget: Calculadora de sub-redes CIDR =====
+  (function(){
+    const btn = document.getElementById('cidr-calc');
+    if (!btn) return;
+    const out = document.getElementById('cidr-out');
+    const msg = document.getElementById('cidr-msg');
+    function ipToInt(parts){ return ((parts[0]<<24)>>>0)+(parts[1]<<16)+(parts[2]<<8)+parts[3]; }
+    function intToIp(n){ return [(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255].join('.'); }
+    function calc(){
+      out.innerHTML=''; msg.textContent='';
+      const ipStr = document.getElementById('cidr-ip').value.trim();
+      const prefix = parseInt(document.getElementById('cidr-prefix').value,10);
+      const octs = ipStr.split('.');
+      if (octs.length!==4 || octs.some(o => o==='' || !/^\d+$/.test(o) || +o<0 || +o>255)){
+        msg.textContent='Endereço IPv4 inválido: cada octeto deve ser um número de 0 a 255.'; return;
+      }
+      if (isNaN(prefix) || prefix<0 || prefix>32){
+        msg.textContent='Prefixo inválido: deve estar entre 0 e 32.'; return;
+      }
+      const ip = ipToInt(octs.map(Number));
+      const mask = prefix===0 ? 0 : (0xFFFFFFFF << (32-prefix)) >>> 0;
+      const network = (ip & mask) >>> 0;
+      const broadcast = (network | (~mask >>> 0)) >>> 0;
+      const hostBits = 32 - prefix;
+      const total = Math.pow(2, hostBits);
+      let usable, firstHost, lastHost;
+      if (hostBits <= 1){ // /31 e /32: sem faixa de hosts no modelo clássico
+        usable = hostBits===1 ? 2 : 1; // /31 ponto-a-ponto (RFC 3021), /32 host único
+        firstHost = intToIp(network); lastHost = intToIp(broadcast);
+      } else {
+        usable = total - 2;
+        firstHost = intToIp((network+1)>>>0); lastHost = intToIp((broadcast-1)>>>0);
+      }
+      const rows = [
+        ['Máscara de sub-rede', intToIp(mask)+' (/'+prefix+')'],
+        ['Endereço de rede', intToIp(network)],
+        ['Endereço de broadcast', intToIp(broadcast)],
+        ['Faixa de hosts', hostBits<=1 ? '—' : firstHost+' – '+lastHost],
+        ['Nº de hosts utilizáveis', usable.toLocaleString('pt-BR')],
+        ['Total de endereços no bloco', total.toLocaleString('pt-BR')]
+      ];
+      out.innerHTML = rows.map(r=>'<tr><th>'+r[0]+'</th><td><code>'+r[1]+'</code></td></tr>').join('');
+      msg.textContent='';
+    }
+    btn.addEventListener('click', calc);
+    calc();
+  })();
+
+  // ===== Widget: Demonstração de NAT =====
+  (function(){
+    const send = document.getElementById('nat-send');
+    if (!send) return;
+    const reply = document.getElementById('nat-reply');
+    const tbl = document.getElementById('nat-table');
+    const msg = document.getElementById('nat-msg');
+    const PUB = '198.60.42.12';
+    let extPort = 3344; let internalPort = 5544; let lastExt = null;
+    function reset(){
+      tbl.innerHTML='<tr><th>Interno (IP:porta)</th><th>Externo (IP:porta)</th><th>Estado</th></tr>';
+      extPort = 3344; internalPort = 5544; lastExt=null;
+      reply.disabled=true; msg.textContent='Tabela de tradução vazia.';
+    }
+    function doSend(){
+      const host = document.getElementById('nat-host').value;
+      const inPort = internalPort++;
+      const outPort = extPort++;
+      lastExt = outPort;
+      const row = tbl.insertRow();
+      row.innerHTML = '<td><code>'+host+':'+inPort+'</code></td><td><code>'+PUB+':'+outPort+'</code></td><td>ativo →</td>';
+      row.dataset.ext = outPort;
+      row.dataset.internal = host+':'+inPort;
+      msg.textContent='Pacote de '+host+':'+inPort+' sai como '+PUB+':'+outPort+'. Mapeamento criado na NAT box.';
+      reply.disabled=false;
+    }
+    function doReply(){
+      if (lastExt===null) return;
+      const row = [...tbl.rows].find(r => r.dataset.ext == lastExt);
+      if (!row) return;
+      row.cells[2].textContent='← resposta entregue';
+      msg.textContent='Resposta para '+PUB+':'+lastExt+' consultada na tabela e reescrita para '+row.dataset.internal+'.';
+      reply.disabled=true;
+    }
+    send.addEventListener('click', doSend);
+    reply.addEventListener('click', doReply);
+    document.getElementById('nat-reset').addEventListener('click', reset);
+    reset();
+  })();
+  </script>
+</body>
+</html>
