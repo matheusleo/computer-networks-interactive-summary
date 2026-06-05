@@ -29,7 +29,9 @@
       <p style="text-align:center"><code>taxa máxima = 2B · log₂(V) bits/s</code> &nbsp;(Nyquist)</p>
       <p>Por exemplo, um canal sem ruído de 3 kHz não consegue transmitir sinais binários (dois níveis) a mais de 6000 bps. Mas Nyquist supõe um canal <em>sem ruído</em>. Como sempre há ruído térmico, em 1948 Claude Shannon estendeu o resultado. Medindo a razão entre potência do sinal e do ruído (a <strong>SNR</strong>, Signal-to-Noise Ratio), expressa em decibéis como <em>10·log₁₀(S/N)</em>, Shannon mostrou que a capacidade de um canal ruidoso de banda <em>B</em> Hz é:</p>
       <p style="text-align:center"><code>capacidade = B · log₂(1 + S/N) bits/s</code> &nbsp;(Shannon)</p>
-      <p>Esse é o limite teórico de qualquer canal sujeito a ruído térmico — nenhum esquema de codificação consegue superá-lo. O ADSL, por exemplo, usa banda de cerca de 1 MHz e, com SNR de ~40 dB em linhas curtas, fica limitado a algo em torno de 13 Mbps. A calculadora abaixo deixa explícito qual dos dois limites é o que "amarra" a taxa em cada configuração.</p>
+      <p>Esse é o limite teórico de qualquer canal sujeito a ruído térmico — nenhum esquema de codificação consegue superá-lo.</p>
+      <p>Para tornar concreto o impacto da banda limitada: num stream de <em>b</em> bps com sinal quadrado, o primeiro harmônico tem frequência <em>b</em>/8 Hz (um período completo ocupa 8 bits: quatro transitions de subida e descida). Numa linha de voz com corte em ~3000 Hz, o número de harmônicos que chegam ao receptor é aproximadamente 3000/(b/8) = 24000/b. A 9600 bps restam apenas ~2 harmônicos — o sinal chega muito deformado, mas ainda reconhecível. A 38.400 bps o resultado é zero: nenhum harmônico sobrevive, tornando a transmissão binária inviável. Esses números correspondem exatamente à Fig. 2-2 de Tanenbaum &amp; Wetherall; é por isso que, acima de ~38,4 kbps, o fio de voz exige modulação multinível (mais bits por símbolo) em vez de NRZ simples — assunto retomado na §2.5.</p>
+      <p>O ADSL, por exemplo, usa banda de cerca de 1 MHz e, com SNR de ~40 dB em linhas curtas, fica limitado a algo em torno de 13 Mbps. A calculadora abaixo deixa explícito qual dos dois limites é o que "amarra" a taxa em cada configuração.</p>
 
       <div class="widget" id="nyquist-shannon">
         <h4>Calculadora Nyquist &amp; Shannon</h4>
@@ -43,6 +45,12 @@
         <p>Nyquist (2B·log₂V): <span class="result" id="ns-nyq">—</span></p>
         <p>Shannon (B·log₂(1+S/N)): <span class="result" id="ns-sha">—</span></p>
         <p>Limite efetivo: <span class="result" id="ns-bind">—</span></p>
+        <div style="margin-top:.75rem;display:flex;gap:.5rem;flex-wrap:wrap;align-items:center">
+          <span style="font-size:.85rem;color:var(--muted)">Cenários reais:</span>
+          <button class="ns-preset" data-b="3000" data-v="2" data-s="30">Linha de voz</button>
+          <button class="ns-preset" data-b="3000" data-v="128" data-s="35">Modem V.34</button>
+          <button class="ns-preset" data-b="1000000" data-v="2" data-s="40">ADSL curto</button>
+        </div>
       </div>
       <script>
       (function(){
@@ -62,11 +70,74 @@
           if(nyq<=sha){bind.textContent=fmt(nyq)+' — limitado por Nyquist (poucos níveis de sinal)';}
           else{bind.textContent=fmt(sha)+' — limitado por Shannon (ruído do canal)';}
         }
-        [band,lev,snr].forEach(function(e){e.addEventListener('input',upd);});upd();
+        [band,lev,snr].forEach(function(e){e.addEventListener('input',upd);});
+        document.querySelectorAll('.ns-preset').forEach(function(btn){
+          btn.addEventListener('click',function(){
+            band.value=+this.dataset.b;lev.value=+this.dataset.v;snr.value=+this.dataset.s;upd();
+          });
+        });
+        upd();
       })();
       </script>
 
       <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §2.1 (pp. 90–95)</p>
+
+      <div class="widget" id="harmonics-demo">
+        <h4>Visualizador de Harmônicos × Taxa de Bits</h4>
+        <p style="font-size:.9rem;color:var(--muted);margin-top:0">Ajuste a taxa de bits e veja quantos harmônicos de um stream binário sobrevivem numa linha de voz com corte em ~3000 Hz. Corresponde à Fig. 2-2 de Tanenbaum &amp; Wetherall.</p>
+        <label for="harm-rate">Taxa de bits: <output id="harm-rate-v">9600</output> bps</label>
+        <input type="range" id="harm-rate" min="300" max="38400" step="300" value="9600">
+        <div style="margin:.6rem 0;display:flex;gap:.5rem;flex-wrap:wrap;align-items:center">
+          <span style="font-size:.85rem;color:var(--muted)">Presets (Fig. 2-2):</span>
+          <button class="harm-preset" data-r="1200">1200 bps</button>
+          <button class="harm-preset" data-r="2400">2400 bps</button>
+          <button class="harm-preset" data-r="4800">4800 bps</button>
+          <button class="harm-preset" data-r="9600">9600 bps</button>
+          <button class="harm-preset" data-r="19200">19200 bps</button>
+          <button class="harm-preset" data-r="38400">38400 bps</button>
+        </div>
+        <table id="harm-table" style="width:100%;border-collapse:collapse;margin-top:.5rem">
+          <thead><tr>
+            <th style="text-align:left;padding:.3rem .5rem">Grandeza</th>
+            <th style="text-align:left;padding:.3rem .5rem">Valor</th>
+          </tr></thead>
+          <tbody id="harm-tbody"></tbody>
+        </table>
+        <div id="harm-bars" style="margin-top:.75rem;display:flex;gap:4px;align-items:flex-end;height:48px"></div>
+        <p id="harm-verdict" style="margin-top:.5rem;font-size:.92rem;font-weight:bold"></p>
+      </div>
+      <script>
+      (function(){
+        var slider=document.getElementById('harm-rate'),outv=document.getElementById('harm-rate-v');
+        var tbody=document.getElementById('harm-tbody'),bars=document.getElementById('harm-bars'),verdict=document.getElementById('harm-verdict');
+        var CUT=3000;
+        function upd(){
+          var b=+slider.value;
+          outv.textContent=b;
+          var f1=b/8;
+          var n=Math.floor(CUT/f1);
+          tbody.innerHTML=
+            '<tr><td style="padding:.25rem .5rem">1º harmônico (b/8)</td><td style="padding:.25rem .5rem;color:var(--accent-2)">'+f1.toFixed(0)+' Hz</td></tr>'+
+            '<tr><td style="padding:.25rem .5rem">Corte da linha de voz</td><td style="padding:.25rem .5rem;color:var(--accent-2)">'+CUT+' Hz</td></tr>'+
+            '<tr><td style="padding:.25rem .5rem">Harmônicos sobreviventes</td><td style="padding:.25rem .5rem;color:var(--accent-2);font-weight:bold">'+n+'</td></tr>';
+          var maxBars=25,html='';
+          for(var i=1;i<=maxBars;i++){
+            var freq=i*f1;
+            var survived=freq<=CUT;
+            html+='<div title="'+(i)+'º harm.: '+freq.toFixed(0)+' Hz" style="flex:1;min-width:6px;background:'+(survived?'var(--accent)':'var(--surface-2)')+';border-radius:3px 3px 0 0;height:'+(survived?100:Math.max(8,Math.round(48*Math.exp(-(freq-CUT)/CUT))))+'%"></div>';
+          }
+          bars.innerHTML=html;
+          if(n===0){verdict.style.color='var(--wrong)';verdict.textContent='Nenhum harmônico passa — transmissão binária inviável nesta taxa.';}
+          else if(n<=2){verdict.style.color='var(--accent-2)';verdict.textContent=n+' harmônico(s) — sinal muito deformado, ainda reconhecível com dificuldade.';}
+          else{verdict.style.color='var(--correct)';verdict.textContent=n+' harmônicos — sinal razoavelmente fiel.';}
+        }
+        slider.addEventListener('input',upd);
+        document.querySelectorAll('.harm-preset').forEach(function(btn){
+          btn.addEventListener('click',function(){slider.value=+this.dataset.r;upd();});
+        });
+        upd();
+      })();
+      </script>
     </section>
 
     <section class="content-section">
@@ -89,6 +160,7 @@
       <p>A <strong>fibra óptica</strong> é a aposta de longo prazo da comunicação: enquanto o cobre esbarra nos limites de Shannon, a banda alcançável com fibra está na casa de dezenas de Tbps. Um sistema óptico tem três componentes: a fonte de luz (LED ou laser semicondutor), o meio (fibra de vidro ultrapuro) e o detector (fotodiodo). Um pulso de luz indica bit 1; a ausência, bit 0.</p>
       <p>O truque físico que torna a fibra viável é a <strong>reflexão interna total</strong>: acima de um ângulo crítico, o raio de luz é refletido de volta para dentro do vidro e propaga-se por quilômetros com perda mínima. Fibras com núcleo largo permitem muitos raios (modos) — <strong>fibra multimodo</strong> —; reduzindo o núcleo a poucos comprimentos de onda, só passa um raio em linha reta — <strong>fibra monomodo</strong>, mais cara, mas capaz de 100 Gbps por 100 km sem amplificação. Usa-se a faixa do infravermelho próximo, com três janelas centradas em 0,85, 1,30 e 1,55 mícron (esta última, com amplificadores dopados com érbio, é a mais usada). A dispersão cromática espalha os pulsos; pulsos especiais chamados <strong>sólitons</strong> podem cancelar esse efeito.</p>
       <p>Comparada ao cobre, a fibra tem banda muito maior, repetidores a cada ~50 km (versus ~5 km do cobre), imunidade a surtos elétricos e interferência eletromagnética, peso menor e dificuldade de grampeamento (boa segurança). Em contrapartida, é menos familiar aos técnicos, frágil se dobrada demais, intrinsecamente unidirecional (exige duas fibras ou duas faixas) e tem interfaces mais caras. Para enlaces longos, a fibra vence sem discussão.</p>
+      <p>O contraste fundamental com o cobre está na forma como cada meio responde à frequência e à distância. No par trançado, a atenuação cresce com a raiz quadrada da frequência — frequências mais altas são mais atenuadas —, e esse efeito se acumula com a distância: a cada poucos quilômetros a banda útil cai tanto que é preciso um repetidor. Aumentar a taxa de bits significa usar harmônicos mais altos, que chegam ainda mais atenuados — é exatamente o teto de Shannon que o resumo da §2.1 descreve. A fibra de sílica ultrapura tem perda quase plana ao longo de dezenas de quilômetros nas janelas de 1,30 e 1,55 mícron, com repetidores/amplificadores (EDFA) a ~80–100 km, e a atenuação não depende da frequência da mesma forma que no cobre. É esse comportamento que permite à fibra monomodo atingir 100 Gbps a 100 km enquanto o cobre categórico mal ultrapassa 1 Gbps em 100 metros.</p>
 
       <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §2.2 (pp. 95–105)</p>
     </section>
@@ -121,6 +193,7 @@
           <button data-tab="coax">Coaxial</button>
           <button data-tab="fiber">Fibra óptica</button>
           <button data-tab="radio">Rádio</button>
+          <button data-tab="sat">Satélite GEO</button>
         </div>
         <div data-panel="utp">
           <table>
@@ -129,6 +202,7 @@
             <tr><td>Taxa</td><td>Mbps a ~1 Gbps (Cat 5/6/7)</td></tr>
             <tr><td>Custo</td><td>Muito baixo</td></tr>
             <tr><td>Imunidade a ruído</td><td>Moderada (a torção e o sinal diferencial ajudam)</td></tr>
+            <tr><td>Atraso de propagação</td><td>~5 µs/km</td></tr>
           </table>
         </div>
         <div data-panel="coax" hidden>
@@ -138,6 +212,7 @@
             <tr><td>Taxa</td><td>Banda de até alguns GHz</td></tr>
             <tr><td>Custo</td><td>Baixo a moderado</td></tr>
             <tr><td>Imunidade a ruído</td><td>Boa (blindagem do condutor externo)</td></tr>
+            <tr><td>Atraso de propagação</td><td>~5 µs/km</td></tr>
           </table>
         </div>
         <div data-panel="fiber" hidden>
@@ -147,6 +222,7 @@
             <tr><td>Taxa</td><td>Dezenas de Tbps possíveis</td></tr>
             <tr><td>Custo</td><td>Alto na instalação/interfaces; baixo por bit</td></tr>
             <tr><td>Imunidade a ruído</td><td>Excelente (imune a EMI, surtos, corrosão)</td></tr>
+            <tr><td>Atraso de propagação</td><td>~5 µs/km</td></tr>
           </table>
         </div>
         <div data-panel="radio" hidden>
@@ -156,7 +232,19 @@
             <tr><td>Taxa</td><td>Limitada pela banda licenciada</td></tr>
             <tr><td>Custo</td><td>Sem cabos; depende do espectro/licença</td></tr>
             <tr><td>Imunidade a ruído</td><td>Baixa (interferência, multipath, chuva)</td></tr>
+            <tr><td>Atraso de propagação</td><td>~3 µs/km (velocidade da luz no ar)</td></tr>
           </table>
+        </div>
+        <div data-panel="sat" hidden>
+          <table>
+            <tr><th>Característica</th><th>Satélite GEO</th></tr>
+            <tr><td>Altitude orbital</td><td>~35.800 km (período 24 h, parece imóvel)</td></tr>
+            <tr><td>Taxa por transponder</td><td>Centenas de Mbps (36 MHz × modulação)</td></tr>
+            <tr><td>Custo</td><td>Independe da distância; alto custo fixo de lançamento</td></tr>
+            <tr><td>Imunidade a ruído</td><td>Moderada (absorção por chuva na banda Ku/Ka)</td></tr>
+            <tr><td>Atraso de propagação</td><td>~270 ms (ida e volta); ~540 ms via hub VSAT</td></tr>
+          </table>
+          <p style="font-size:.85rem;color:var(--muted);margin-top:.5rem">O atraso de 270 ms inviabiliza conversas sem eco e prejudica protocolos TCP sem aceleração — ver §2.4 para detalhes.</p>
         </div>
       </div>
 
@@ -170,6 +258,7 @@
       <h3>2.4.1 Satélites Geoestacionários (GEO)</h3>
       <p>A 35.800 km, em órbita equatorial circular, o período é de 24 h e o satélite parece imóvel no céu — não precisa ser rastreado. Arthur C. Clarke previu isso em 1945; o primeiro satélite real, o Telstar, voou em 1962. Para evitar interferência, os <strong>GEO</strong> (Geostationary Earth Orbit) devem ficar a pelo menos 2° de distância no plano equatorial, limitando o total a ~180 posições — alvo de disputas políticas. As principais bandas são C (4/6 GHz), Ku (11/14 GHz, sujeita à chuva) e Ka (20/30 GHz, larga mas com equipamento caro), além de L e S, mais estreitas. Um satélite moderno tem ~40 transponders de ~36 MHz. A manutenção da posição contra a gravidade solar/lunar chama-se <strong>station keeping</strong>; esgotado o combustível (após ~10 anos), o satélite vira lixo. Os feixes podem ser largos ou <strong>spot beams</strong> elípticos cobrindo poucas centenas de km. As <strong>VSATs</strong> (Very Small Aperture Terminals), com antenas de ≤1 m, usam um <em>hub</em> de terra para retransmitir tráfego e têm grande potencial em áreas rurais.</p>
       <p>A grande limitação do GEO é o atraso: mesmo na velocidade da luz, a viagem de ida e volta introduz latência de 250–300 ms (típico 270 ms; 540 ms com hub). Para comparação, micro-ondas terrestres têm ~3 μs/km e fibra/coax ~5 μs/km. Em compensação, o satélite é meio de difusão (broadcast) inerente — enviar para milhares de estações custa o mesmo que para uma — e o custo independe da distância; daí a necessidade de criptografia, pois "todo mundo escuta tudo".</p>
+      <p>A distância de 35.800 km também implica forte <strong>atenuação de espaço livre</strong>: a potência do sinal cai com o quadrado da distância (lei do inverso do quadrado), exigindo transponders de alta potência (dezenas a centenas de watts) e antenas terrestres grandes — tipicamente pratos de 1–3 m para usos comerciais. As VSATs contornam isso com um hub de terra potente que retransmite o tráfego, permitindo antenas de até 1 m nas pontas ao custo de adicionar um segundo salto (hub → satélite → destino), elevando a latência total a ~540 ms. Para tráfego interativo — voz e videoconferência —, o atraso de 270 ms de ida e volta cria eco audível e dificulta protocolos TCP (que interpretam o longo RTT como congestionamento e reduzem a janela); mitiga-se com <em>echo cancelers</em> e aceleradores de TCP no lado terrestre.</p>
 
       <h3>2.4.2 Satélites de Órbita Média (MEO)</h3>
       <p>Entre os dois cinturões de Van Allen ficam os <strong>MEO</strong> (Medium-Earth Orbit). Vistos da Terra, derivam lentamente em longitude (volta em ~6 horas) e precisam ser rastreados. Têm footprint menor e exigem transmissores menos potentes. Hoje são usados principalmente para navegação, não telecomunicação: a constelação de ~30 satélites <strong>GPS</strong> a ~20.200 km é o exemplo clássico de MEO.</p>
@@ -189,6 +278,7 @@
 
       <h3>2.5.1 Transmissão em Banda Base</h3>
       <p>A forma mais direta é o <strong>NRZ</strong> (Non-Return-to-Zero): tensão positiva = 1, negativa = 0. Simples, mas raramente usado sozinho, pois tem dois problemas. Primeiro, eficiência de banda: precisa de ~B/2 Hz para B bits/s; usando mais níveis (4 tensões = 2 bits por <strong>símbolo</strong>) reduz a banda — daí a distinção entre <em>taxa de símbolos</em> (baud) e <em>taxa de bits</em>. Segundo, recuperação de relógio: longas sequências de 0s ou 1s deixam o receptor sem transições para se sincronizar. Soluções incluem a <strong>codificação Manchester</strong> (XOR do dado com o relógio — garante transição a cada bit, mas dobra a banda; usada na Ethernet clássica), o <strong>NRZI</strong> (1 = transição, 0 = sem transição; usado no USB), o código <strong>4B/5B</strong> (mapeia 4 bits em 5 evitando longas sequências de 0s, com só 25% de overhead) e o <strong>scrambling</strong> (XOR com sequência pseudoaleatória, sem overhead). Sinais <strong>balanceados</strong> (tanta tensão positiva quanto negativa, média zero — como o <strong>AMI</strong>/bipolar e o 8B/10B) eliminam a componente DC, que canais com transformadores atenuam.</p>
+      <p>Na escolha de um código de linha, três critérios guiam o projeto: (1) <strong>eficiência de banda</strong> — quantos Hz são necessários por bit/s (NRZ é eficiente; Manchester usa o dobro da banda); (2) <strong>transições para recuperação de clock</strong> — o receptor precisa de bordas periódicas para se sincronizar com o transmissor (Manchester garante uma transição por bit; NRZI e 4B/5B eliminam sequências longas sem transição; o scrambling faz o mesmo sem overhead fixo); (3) <strong>ausência de componente DC</strong> — canais acoplados por transformadores não passam componente contínua, exigindo que o sinal tenha média zero (AMI alterna a polaridade dos 1s; 8B/10B garante equilíbrio de positivos e negativos no bloco de 10 bits; Manchester é naturalmente DC-balanced). Nenhum código resolve os três critérios sem custo: Manchester ganha no clock mas dobra a banda necessária; NRZ usa banda eficientemente mas carece de transições e tem componente DC; 4B/5B é o equilíbrio típico do Fast Ethernet (80% de eficiência, ausência de DC, boas transições para o clock).</p>
 
       <h3>2.5.2 Transmissão em Banda Passante</h3>
       <p>Para deslocar o sinal para uma faixa que não começa em zero, modula-se uma <strong>portadora</strong> variando sua amplitude (<strong>ASK</strong>, Amplitude Shift Keying), frequência (<strong>FSK</strong>, Frequency Shift Keying) ou fase (<strong>PSK</strong>, Phase Shift Keying). O <strong>BPSK</strong> usa duas fases (1 bit/símbolo); o <strong>QPSK</strong> usa quatro fases (2 bits/símbolo). Combinando amplitude e fase chega-se ao <strong>QAM</strong> (Quadrature Amplitude Modulation): o QAM-16 transmite 4 bits/símbolo e o QAM-64, 6 bits/símbolo. Os pontos válidos de amplitude/fase formam um <strong>diagrama de constelação</strong>. Para que um pequeno ruído não cause muitos erros de bit, usa-se o <strong>código Gray</strong>, mapeando símbolos vizinhos para que difiram em apenas 1 bit.</p>
@@ -252,6 +342,84 @@
       </script>
 
       <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §2.5 (pp. 125–138)</p>
+
+      <div class="widget" id="cdma-demo">
+        <h4>Demonstração de CDMA — Chip Sequences e Produto Interno</h4>
+        <p style="font-size:.9rem;color:var(--muted);margin-top:0">Três estações (A, B, C) usam códigos de Walsh ortogonais de 4 chips. Escolha o bit que cada estação transmite e veja o sinal somado no canal e como o receptor recupera cada bit pelo produto interno normalizado.</p>
+        <div id="cdma-stations" style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:.75rem"></div>
+        <div style="margin-bottom:.5rem">
+          <strong style="font-size:.9rem">Sinal somado no canal (4 chips):</strong>
+          <div id="cdma-channel" style="display:flex;gap:4px;margin-top:.4rem"></div>
+        </div>
+        <div id="cdma-recovery" style="margin-top:.75rem"></div>
+        <p style="font-size:.8rem;color:var(--muted);margin-top:.75rem">Termos cruzados se anulam pela ortogonalidade: A·B = A·C = B·C = 0. O produto interno de cada estação consigo mesma = 4 (= m), logo bit = (produto)/m ∈ {+1, −1}.</p>
+      </div>
+      <style>
+        #cdma-demo .chip{display:inline-flex;align-items:center;justify-content:center;width:2.2rem;height:2.2rem;border-radius:4px;font-weight:bold;font-size:.95rem;color:#08211e}
+        #cdma-demo .chip-pos{background:var(--accent)}
+        #cdma-demo .chip-neg{background:var(--accent-2)}
+        #cdma-demo select{background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:.2rem .4rem;font-size:.9rem}
+        #cdma-demo .station-box{background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:.6rem .8rem;min-width:160px}
+        #cdma-demo .rec-row{display:flex;gap:.5rem;align-items:center;margin:.3rem 0;font-size:.9rem}
+      </style>
+      <script>
+      (function(){
+        // Walsh codes length 4 (bipolar)
+        var CODES={A:[1,1,1,1],B:[1,-1,1,-1],C:[1,1,-1,-1]};
+        var NAMES=['A','B','C'];
+        var COLORS={A:'var(--accent)',B:'var(--accent-2)',C:'#c77dba'};
+        var stateEl=document.getElementById('cdma-stations');
+        var chanEl=document.getElementById('cdma-channel');
+        var recEl=document.getElementById('cdma-recovery');
+        // build station controls
+        NAMES.forEach(function(name){
+          var box=document.createElement('div');
+          box.className='station-box';
+          box.innerHTML='<strong style="color:'+COLORS[name]+'">Estação '+name+'</strong>'
+            +'<br><span style="font-size:.8rem;color:var(--muted)">Código: ['+CODES[name].join(', ')+']</span>'
+            +'<br><label style="font-size:.9rem;margin-top:.3rem;display:block">Bit: <select id="cdma-sel-'+name+'">'
+            +'<option value="1">1 (envia código)</option>'
+            +'<option value="0">0 (envia negação)</option>'
+            +'<option value="s">silêncio</option>'
+            +'</select></label>';
+          stateEl.appendChild(box);
+          document.getElementById('cdma-sel-'+name).addEventListener('change',render);
+        });
+        function chipHtml(v){
+          var cls=v>0?'chip chip-pos':'chip chip-neg';
+          return '<span class="'+cls+'">'+(v>0?'+'+v:v)+'</span>';
+        }
+        function render(){
+          // compute transmitted signal per station
+          var signals={};
+          NAMES.forEach(function(name){
+            var sel=document.getElementById('cdma-sel-'+name).value;
+            if(sel==='s'){signals[name]=[0,0,0,0];}
+            else{
+              var bit=parseInt(sel);
+              signals[name]=CODES[name].map(function(c){return bit===1?c:-c;});
+            }
+          });
+          // sum in channel
+          var ch=[0,0,0,0];
+          NAMES.forEach(function(name){signals[name].forEach(function(v,i){ch[i]+=v;});});
+          chanEl.innerHTML='<div style="display:flex;gap:4px">'+ch.map(function(v){return chipHtml(v);}).join('')+'</div>';
+          // recovery
+          var html='<strong style="font-size:.9rem">Recuperação (produto interno normalizado):</strong>';
+          NAMES.forEach(function(name){
+            var code=CODES[name];
+            var dot=ch.reduce(function(acc,v,i){return acc+v*code[i];},0);
+            var norm=dot/4;
+            var bit=norm>0?'1':norm<0?'0':'—';
+            var color=norm>0?'var(--correct)':norm<0?'var(--wrong)':'var(--muted)';
+            html+='<div class="rec-row"><span style="color:'+COLORS[name]+';min-width:80px">Estação '+name+':</span>'
+              +'<span>∑·['+code.join(',')+'] = '+dot+' / 4 = '+norm+' → bit recuperado: <strong style="color:'+color+'">'+bit+'</strong></span></div>';
+          });
+          recEl.innerHTML=html;
+        }
+        render();
+      })();
+      </script>
     </section>
 
     <section class="content-section">
@@ -286,6 +454,7 @@
       <h3>2.7.1 Primeira Geração (1G): Voz Analógica</h3>
       <p>Os primeiros radiotelefones (1946, St. Louis) usavam um transmissor único e potente no topo de um prédio, com um só canal e operação <em>push-to-talk</em>. O <strong>IMTS</strong> (Improved Mobile Telephone System) acrescentou frequências separadas para enviar e receber, mas com poucos canais e células enormes, era impraticável.</p>
       <p>A virada veio com o <strong>AMPS</strong> (Advanced Mobile Phone System, 1982). A ideia-chave do celular é dividir a região em <strong>células</strong> (10–20 km no AMPS), cada uma usando um conjunto de frequências <em>não</em> usado nas células vizinhas. Como a mesma frequência pode ser reutilizada em células distantes, a capacidade do sistema cresce ao menos uma ordem de grandeza, e células menores exigem menos potência (aparelhos menores e baratos). As células agrupam-se em conjuntos de sete, com um "buffer" de duas células entre reusos da mesma frequência. Quando a área lota, divide-se em <strong>microcélulas</strong>. No centro de cada célula há uma <strong>estação base</strong>, todas ligadas a um <strong>MSC</strong> (Mobile Switching Center / MTSO), o cérebro do sistema. O AMPS usa FDM (<strong>FDD</strong>, Frequency Division Duplex) com 832 canais full-duplex de 30 kHz, divididos em canais de controle, <em>paging</em> (a base avisa o celular de chamadas a receber), acesso (setup) e voz.</p>
+      <p>O princípio do <strong>reuso de frequência</strong> merece atenção especial. Células vizinhas não podem repetir as mesmas frequências porque o sinal de uma célula alcança a vizinha com potência suficiente para criar <strong>interferência co-canal</strong>, degradando as chamadas em ambas. Para garantir uma distância mínima de reuso, o espectro disponível é dividido em grupos de frequências e as células são organizadas em <strong>conjuntos de 7</strong> (ou 4, ou 12, dependendo do sistema): dentro de um conjunto nenhuma frequência se repete; o conjunto se tile no plano como um mosaico hexagonal, e a mesma frequência reaparece apenas na célula homóloga do conjunto vizinho, que está suficientemente longe. Reduzir o tamanho das células para <strong>microcélulas</strong> não altera o padrão de reuso, mas multiplica o número de conjuntos por unidade de área — logo multiplica a capacidade total — ao custo de aumentar a taxa de handoffs, pois o usuário cruzará fronteiras de célula com mais frequência.</p>
       <p>O <strong>handoff</strong> é o mecanismo central da mobilidade: quando o celular sai de uma célula, a estação base nota o sinal enfraquecendo e pergunta às bases vizinhas quanta potência recebem dele; o MSC transfere a "posse" para a célula de sinal mais forte e instrui o celular a mudar de canal. No AMPS, o handoff leva ~300 ms e é gerenciado inteiramente pelo MSC, sem ajuda do aparelho. Já o <strong>paging</strong> de chamadas recebidas: a base envia, no canal de paging, algo como "Unidade 14, você está aí?"; o celular responde e é direcionado a um canal de voz, que então toca.</p>
 
       <h3>2.7.2 Segunda Geração (2G): Voz Digital</h3>
@@ -391,6 +560,58 @@
           <li><button>GEO precisam ser rastreados constantemente porque se movem no céu</button></li>
         </ul>
         <div class="explanation">GEO (35.800 km, período 24 h) parecem imóveis (não precisam de rastreio), mas a distância impõe latência de ~270 ms. LEO ficam baixos: latência de poucos ms, porém exigem dezenas de satélites para cobertura contínua (ex.: Iridium, 66 satélites a 750 km). MEO são usados sobretudo para navegação (GPS), não telefonia; o Iridium é LEO.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">9. Numa linha de voz com corte em ~3000 Hz, um stream transmitido a 9600 bps tem quantos harmônicos que chegam ao receptor?</p>
+        <ul class="options">
+          <li><button data-correct>≈ 2 harmônicos</button></li>
+          <li><button>≈ 8 harmônicos</button></li>
+          <li><button>≈ 25 harmônicos</button></li>
+          <li><button>Nenhum — a transmissão é inviável a 9600 bps</button></li>
+        </ul>
+        <div class="explanation">O 1º harmônico de um stream de b bps é b/8 Hz (fórmula da Fig. 2-2 de Tanenbaum). A 9600 bps: 1º harmônico = 9600/8 = 1200 Hz. Número de harmônicos dentro de 3000 Hz = floor(3000/1200) = 2. O sinal chega muito deformado, mas ainda reconhecível. Confira no widget "Visualizador de Harmônicos × Taxa de Bits" da §2.1.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">10. Duas estações CDMA usam chips sequences ortogonais de 4 chips: A = [+1, +1, +1, +1] e B = [+1, −1, +1, −1]. A transmite o bit 1 e B transmite o bit 0. Qual é o sinal somado no canal? Como o receptor recupera o bit de cada estação?</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">
+          <p><strong>Sinais transmitidos:</strong> A envia sua sequência diretamente (bit 1): <code>[+1, +1, +1, +1]</code>. B envia a negação da sua sequência (bit 0): <code>[−1, +1, −1, +1]</code>.</p>
+          <p><strong>Sinal somado no canal:</strong> soma chip a chip:<br>
+          chip 1: +1 + (−1) = 0<br>
+          chip 2: +1 + (+1) = +2<br>
+          chip 3: +1 + (−1) = 0<br>
+          chip 4: +1 + (+1) = +2<br>
+          → sinal = <code>[0, +2, 0, +2]</code></p>
+          <p><strong>Recuperando o bit de A:</strong> produto interno com <code>[+1,+1,+1,+1]</code>:<br>
+          0·(+1) + 2·(+1) + 0·(+1) + 2·(+1) = 4. Normalizado: 4/4 = <strong>+1 → bit 1</strong>.</p>
+          <p><strong>Recuperando o bit de B:</strong> produto interno com <code>[+1,−1,+1,−1]</code>:<br>
+          0·(+1) + 2·(−1) + 0·(+1) + 2·(−1) = −4. Normalizado: −4/4 = <strong>−1 → bit 0</strong>.</p>
+          <p>A contribuição de cada estação para a outra se anula pela ortogonalidade: A·B = (+1)(+1)+(+1)(−1)+(+1)(+1)+(+1)(−1) = 1−1+1−1 = 0. Experimente com o widget "Demonstração de CDMA" da §2.5.</p>
+        </div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">11. Qual técnica de multiplexação é corretamente descrita por "todas as estações transmitem simultaneamente, em toda a banda, separadas por um código único atribuído a cada uma"?</p>
+        <ul class="options">
+          <li><button data-correct>CDMA</button></li>
+          <li><button>FDM</button></li>
+          <li><button>TDM</button></li>
+          <li><button>STDM</button></li>
+        </ul>
+        <div class="explanation">FDM divide o espectro em faixas — cada usuário tem a sua própria sub-banda, não usa toda a banda. TDM (e STDM) revezam no tempo — cada usuário usa toda a banda, mas apenas no seu slot. Somente o CDMA permite que todos transmitam ao mesmo tempo em todo o espectro, distinguindo-se por sequências de chips ortogonais (códigos de Walsh) que permitem ao receptor isolar cada transmissão pelo produto interno.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">12. Qual é a diferença estrutural mais importante entre ADSL e acesso à Internet via TV a cabo (HFC)?</p>
+        <ul class="options">
+          <li><button data-correct>O cabo coaxial é um meio compartilhado por 500–2000 casas na vizinhança, enquanto o local loop do ADSL é dedicado a cada casa</button></li>
+          <li><button>O ADSL usa fibra óptica do início ao fim; o cabo usa apenas coaxial</button></li>
+          <li><button>O cabo oferece conexão simétrica (upstream = downstream); o ADSL é assimétrico</button></li>
+          <li><button>O ADSL exige criptografia obrigatória; o cabo não</button></li>
+        </ul>
+        <div class="explanation">Na arquitetura HFC (Hybrid Fiber Coax), a fibra vai até o fiber node e o coaxial distribui para um segmento de 500–2000 casas — todas compartilham a mesma "última milha" coaxial. Isso significa que a banda efetiva cai quando muitos vizinhos estão ativos e que os pacotes são visíveis a todos (exigindo criptografia). No ADSL, o local loop de par trançado é privado e dedicado a cada assinante. Ambos usam fibra no backbone; ambos podem ser assimétricos.</div>
       </div>
     </section>
     <section class="bibliography">
