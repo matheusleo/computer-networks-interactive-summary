@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Capítulo 8 — Segurança de Redes | Redes de Computadores</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <style>
+    /* Estilos específicos dos widgets do Capítulo 8 */
+    .tab-buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+    .tab-buttons button { margin-top: 0; opacity: .55; }
+    .tab-buttons button.active { opacity: 1; outline: 2px solid var(--accent-2); }
+
+    /* Cifra de César */
+    .caesar-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .caesar-grid textarea { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: .6rem; font-family: ui-monospace, Menlo, monospace; font-size: .9rem; width: 100%; resize: vertical; min-height: 70px; }
+    .freq-chart { display: flex; align-items: flex-end; gap: 2px; height: 80px; margin-top: .75rem; }
+    .freq-bar-wrap { display: flex; flex-direction: column; align-items: center; flex: 1; }
+    .freq-bar { background: var(--accent); width: 100%; border-radius: 2px 2px 0 0; transition: height .3s; }
+    .freq-label { font-size: .6rem; color: var(--muted); margin-top: 2px; }
+
+    /* RSA widget */
+    .rsa-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin: .75rem 0; }
+    .rsa-val { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: .5rem .75rem; font-family: ui-monospace, Menlo, monospace; font-size: .9rem; }
+    .rsa-label { font-size: .8rem; color: var(--muted); margin-bottom: .2rem; }
+    .rsa-row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+    .rsa-row select { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: .35rem .6rem; }
+
+    /* Diffie-Hellman */
+    .dh-cols { display: grid; grid-template-columns: 1fr auto 1fr; gap: .5rem; align-items: start; margin: 1rem 0; }
+    .dh-col { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: .75rem; }
+    .dh-col h5 { margin: 0 0 .5rem; color: var(--accent-2); font-family: 'Helvetica Neue', Arial, sans-serif; font-size: .95rem; }
+    .dh-mid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; padding-top: 1.5rem; }
+    .dh-arrow { font-size: 1.4rem; color: var(--accent); }
+    .dh-step { font-size: .82rem; line-height: 1.5; font-family: ui-monospace, Menlo, monospace; color: var(--text); }
+    .dh-step .highlight { color: var(--accent-2); font-weight: bold; }
+    .dh-mitm { background: #3a1f1f; border: 1px solid var(--wrong); border-radius: 8px; padding: .75rem; margin-top: .75rem; font-size: .88rem; }
+    .dh-mitm h5 { margin: 0 0 .4rem; color: var(--wrong); font-family: 'Helvetica Neue', Arial, sans-serif; }
+
+    /* TLS handshake */
+    .tls-timeline { position: relative; margin: 1rem 0; }
+    .tls-hosts { display: grid; grid-template-columns: 1fr 1fr; font-family: 'Helvetica Neue', Arial, sans-serif; font-weight: bold; color: var(--accent-2); text-align: center; margin-bottom: .5rem; font-size: .95rem; }
+    .tls-step { display: grid; grid-template-columns: 1fr auto 1fr; gap: .25rem 1rem; align-items: center; padding: .5rem 0; border-bottom: 1px dashed var(--border); opacity: .2; transition: opacity .35s; }
+    .tls-step.shown { opacity: 1; }
+    .tls-step .tls-label { font-size: .82rem; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: .3rem .55rem; text-align: center; white-space: nowrap; }
+    .tls-step .tls-arrow { font-size: 1.2rem; color: var(--accent); text-align: center; }
+    .tls-step .tls-note { font-size: .8rem; color: var(--muted); }
+    .tls-step .tls-note.right { text-align: right; }
+    .tls-detail { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: .75rem; margin-top: .75rem; font-size: .88rem; min-height: 2.5rem; }
+    .tls-controls { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: .5rem; }
+    .tls-step-num { font-size: .85rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header class="chapter-header">
+    <p><a href="../index.html">← Índice</a></p>
+    <h1>Capítulo 8 — Segurança de Redes</h1>
+    <p>Segurança de redes é a arte de fazer comunicações digitais resistentes a adversários: intrusos que espionam, alteram mensagens, se passam por outras entidades ou negam serviços. Este capítulo cobre os fundamentos criptográficos — cifragem simétrica e assimétrica, assinaturas digitais e funções de hash — e os mecanismos que sobre eles constroem protocolos reais: IPsec, TLS/SSL, Kerberos, PGP e firewalls. Ao longo do texto, os quatro objetivos centrais de segurança — <em>confidencialidade</em>, <em>autenticação</em>, <em>integridade</em> e <em>não-repúdio</em> — servem como fio condutor.</p>
+  </header>
+  <main>
+    <section class="content-section" id="sec-8-1">
+      <h2>8.1 Criptografia</h2>
+      <p>A criptografia — do grego "escrita secreta" — é a base técnica de toda a segurança de redes. O modelo fundamental envolve um <strong>texto claro (plaintext)</strong> transformado por uma <strong>função de cifragem parametrizada por uma chave K</strong> em um <strong>texto cifrado (ciphertext)</strong> C = E<sub>K</sub>(P). O receptor, de posse da chave de decifração, recupera o original: P = D<sub>K</sub>(C). Um <strong>intruso passivo</strong> apenas escuta o canal; um <strong>intruso ativo</strong> pode alterar, injetar ou reproduzir mensagens. A arte de quebrar cifras é a <strong>criptoanálise</strong>; criptografia + criptoanálise = <strong>criptologia</strong>.</p>
+
+      <h3>8.1.1 Introdução à Criptografia e o Princípio de Kerckhoff</h3>
+      <p>Historicamente quatro grupos impulsionaram a criptografia: militares, diplomatas, diaristas e apaixonados — dos quais os militares tiveram o papel mais importante. Até o advento dos computadores, a principal restrição era a capacidade do "escrivão de código" de executar manualmente as transformações em campo. Isso exigia algoritmos simples mas tornava perigosa a captura do operador, pois ele poderia revelar o método inteiro.</p>
+      <p>O <strong>princípio de Kerckhoff</strong> (Auguste Kerckhoff, 1883) resolve essa tensão: <em>todos os algoritmos devem ser públicos; apenas as chaves são secretas.</em> Segurança por obscuridade ("security by obscurity") não funciona porque impede a revisão acadêmica que identifica falhas antes que adversários as explorem. Com o algoritmo público, a segurança repousa inteiramente no tamanho e no sigilo da chave. Para uso doméstico 64 bits bastam; para uso comercial, ≥ 128 bits; para manter governos à distância, ≥ 256 bits.</p>
+      <p>Do ponto de vista da criptoanálise, há três variantes do problema: (1) <strong>ciphertext-only</strong> — o analista tem apenas cifertexto; (2) <strong>known-plaintext</strong> — tem pares (plaintext, ciphertext) correspondentes; (3) <strong>chosen-plaintext</strong> — pode cifrar textos de sua escolha. Um bom sistema deve resistir até ao ataque mais forte.</p>
+
+      <h3>8.1.2 Cifras de Substituição</h3>
+      <p>Numa <strong>cifra de substituição</strong>, cada letra ou grupo de letras é substituído por outro. A <strong>cifra de César</strong> desloca cada letra por k posições no alfabeto (k = 3: a→D, b→E, …). Uma generalização direta é a <strong>cifra monoalfabética</strong>, na qual cada uma das 26 letras mapeia para uma letra diferente de forma arbitrária — há 26! ≈ 4 × 10²⁶ chaves possíveis, o que torna a força bruta impraticável. Entretanto, o sistema cai facilmente à <strong>análise de frequência</strong>: em inglês, <em>e</em> é a letra mais comum, seguida de t, o, a, n, i; os dígramas mais comuns são <em>th, in, er, re, an</em>; os trígramas mais comuns são <em>the, ing, and, ion</em>. Com pouco texto cifrado, um criptanalista constrói a tabela de frequências, faz hipóteses e reconstrói o plaintext letra a letra.</p>
+
+      <h3>8.1.3 Cifras de Transposição</h3>
+      <p>Cifras de <strong>transposição</strong> reordenam os símbolos sem disfarçá-los: a distribuição de frequências do cifertexto é idêntica à do plaintext. O exemplo típico é a <strong>transposição colunar</strong>: escreve-se o plaintext em linhas horizontais de uma matriz, sendo a chave uma palavra que define a ordem de leitura das colunas. Para quebrar, o analista observa que a distribuição de letras é normal (delatando transposição) e testa comprimentos de chave buscando quais pares de colunas adjacentes produzem dígramas plausíveis.</p>
+
+      <h3>8.1.4 One-Time Pads</h3>
+      <p>O <strong>one-time pad</strong> é teoricamente inquebrável: escolhe-se uma cadeia de bits aleatória como chave e cifra-se o plaintext com XOR bit a bit. Como cada bit do cifertexto depende de um bit de chave nunca reutilizado, não há padrão estatístico — para qualquer cifertexto de comprimento n, existe exatamente um pad que produz qualquer plaintext desejado de comprimento n. Isso implica que o cifertexto não contém <em>nenhuma</em> informação sobre o plaintext.</p>
+      <p>Na prática, porém, o one-time pad é inviável: (a) a chave precisa ser tão longa quanto a mensagem; (b) emissor e receptor precisam compartilhar a chave por um canal seguro antes da comunicação — o mesmo problema que se queria resolver; (c) a sincronização é frágil: um bit perdido corrompe toda a mensagem subsequente. Uma abordagem promissora é a <strong>criptografia quântica</strong> (protocolo BB84): Alice transmite fótons polarizados; Bob mede com bases aleatórias; depois, por canal público, comparam quais bases coincidiram. Qualquer interceptação de Trudy perturba a polarização de forma detectável, pois clonar fótons perfeitamente não é possível.</p>
+
+      <h3>8.1.5 Dois Princípios Criptográficos Fundamentais</h3>
+      <p><strong>Princípio 1 — Redundância:</strong> toda mensagem cifrada deve conter alguma redundância para que o receptor possa detectar se o conteúdo decifrado é válido. Sem redundância, um intruso ativo pode enviar lixo aleatório que, após decifração, parece uma mensagem válida. A redundância, porém, também facilita a criptoanálise (dá mais padrão para explorar), daí a tensão.</p>
+      <p><strong>Princípio 2 — Frescor (Freshness):</strong> é preciso algum mecanismo para garantir que cada mensagem recebida é recente, para impedir <em>replay attacks</em>. Uma solução simples é incluir um <em>timestamp</em> válido por, digamos, 10 segundos; o receptor rejeita mensagens duplicadas ou antigas. Outros mecanismos (nonces, números de sequência) serão vistos nas seções de autenticação.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §8.1 (pp. 766–778)</p>
+
+      <!-- Widget: Cifra de César/substituição interativa -->
+      <div class="widget" id="widget-caesar">
+        <h4>Widget — Cifra de César / Substituição</h4>
+        <p style="font-size:.88rem;color:var(--muted);margin:.25rem 0 .75rem">Digite um texto e ajuste a chave de deslocamento para ver o cifertexto ao vivo. O gráfico de frequências mostra por que a análise de frequência quebra cifras monoalfabéticas.</p>
+        <div class="caesar-grid">
+          <div>
+            <label>Texto claro (plaintext)</label>
+            <textarea id="caesar-plain" placeholder="Digite aqui...">ataque ao amanhecer</textarea>
+          </div>
+          <div>
+            <label>Texto cifrado (ciphertext)</label>
+            <textarea id="caesar-cipher" readonly></textarea>
+          </div>
+        </div>
+        <label>Deslocamento (chave k): <output id="caesar-k-out">3</output></label>
+        <input type="range" id="caesar-k" min="1" max="25" value="3">
+        <div style="margin-top:.75rem">
+          <p style="font-size:.82rem;color:var(--muted);margin:0 0 .3rem">Distribuição de letras no cifertexto (A–Z)</p>
+          <div class="freq-chart" id="freq-chart"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="content-section" id="sec-8-2">
+      <h2>8.2 Algoritmos de Chave Simétrica</h2>
+      <p>Em algoritmos de <strong>chave simétrica</strong>, a mesma chave é usada para cifrar e decifrar. A abordagem moderna não foca em algoritmos simples: o objetivo é construir funções tão complexas que, mesmo com vastíssimo texto cifrado de escolha própria, o analista não consiga extrair informação útil. O bloco de construção são <strong>cifras de bloco (block ciphers)</strong>: tomam n bits de plaintext e produzem n bits de cifertexto, controlados pela chave. Internamente, as cifras de bloco intercalam estágios de <strong>permutação</strong> (P-boxes) e <strong>substituição</strong> (S-boxes) em muitas rodadas — originando as chamadas <strong>cifras produto (product ciphers)</strong>.</p>
+
+      <h3>8.2.1 DES — O Padrão de Cifragem de Dados</h3>
+      <p>O <strong>DES (Data Encryption Standard)</strong> foi adotado em janeiro de 1977 pelo governo dos EUA como padrão para informações não classificadas. Opera em blocos de 64 bits com uma chave de 56 bits e executa 16 rodadas idênticas em estrutura mas parametrizadas por diferentes subchaves derivadas da chave mestre. Cada rodada divide o bloco em duas metades de 32 bits (L, R): a metade esquerda nova é a velha direita; a direita nova é a esquerda antiga XOR com uma função f(R, K<sub>i</sub>) que expande R para 48 bits, aplica os 8 S-boxes de 6→4 bits e permuta o resultado. O algoritmo foi desenvolvido pela IBM a partir da cifra Lucifer (chave de 128 bits) e modificado em conjunto com a NSA, que reduziu a chave para 56 bits — decisão controversa. Em 1977, Diffie e Hellman estimaram que uma máquina de US$ 20 milhões quebraria DES em menos de 1 dia por força bruta; hoje tal máquina custa menos de US$ 10.000.</p>
+      <p>Para recuperar alguma segurança sem abandonar hardware existente, adotou-se o <strong>Triple DES (3DES)</strong>: cifra com K₁, decifra com K₂, cifra com K₁ novamente (modo EDE — Encrypt-Decrypt-Encrypt). Com duas chaves distintas de 56 bits, o espaço efetivo é 112 bits, considerado seguro o suficiente para muitas aplicações legadas.</p>
+
+      <h3>8.2.2 AES — O Padrão Avançado de Cifragem</h3>
+      <p>Em 2001, o NIST adotou o <strong>AES (Advanced Encryption Standard)</strong>, vencedor de um concurso aberto mundial. O algoritmo escolhido, Rijndael (de Vincent Rijmen e Joan Daemen), opera sobre blocos de 128 bits com chaves de 128, 192 ou 256 bits, executando 10, 12 ou 14 rodadas respectivamente. Cada rodada aplica quatro transformações sobre uma matriz 4×4 de bytes: (1) <strong>SubBytes</strong> — substituição não-linear via S-box; (2) <strong>ShiftRows</strong> — rotação das linhas; (3) <strong>MixColumns</strong> — multiplicação em corpo de Galois (omitida na última rodada); (4) <strong>AddRoundKey</strong> — XOR com a subchave. O processo foi projetado para implementação eficiente em software (tabelas de lookup) e em hardware. Até hoje, nenhum ataque prático contra AES completo foi publicado.</p>
+
+      <h3>8.2.3 Modos de Cifra</h3>
+      <p>Uma cifra de bloco pura cifra cada bloco de 128 bits independentemente. Como mensagens são mais longas, precisa-se de um <strong>modo de operação</strong>:</p>
+      <ul>
+        <li><strong>ECB (Electronic Code Book):</strong> cada bloco é cifrado de forma independente com a mesma chave. Blocos de plaintext idênticos produzem blocos de cifertexto idênticos — o padrão é preservado (famosa ilustração: imagem do pinguim Linux cifrada em ECB ainda revela o contorno). ECB é inseguro para dados estruturados.</li>
+        <li><strong>CBC (Cipher Block Chaining):</strong> antes de cifrar cada bloco, faz-se XOR com o bloco cifrado anterior. O primeiro bloco usa um vetor de inicialização (IV) aleatório. Blocos de plaintext idênticos agora produzem cifertextos diferentes. O erro em um bloco se propaga para o seguinte.</li>
+        <li><strong>CTR (Counter Mode):</strong> um contador (nonce + número sequencial) é cifrado e o resultado é usado como pad de XOR sobre o plaintext. Permite cifragem paralela, acesso aleatório e não propaga erros. É o modo preferido em sistemas modernos.</li>
+      </ul>
+
+      <h3>8.2.4 Outros Algoritmos e Criptoanálise</h3>
+      <p>Além de AES e DES, existem outros algoritmos como <strong>Blowfish</strong> (chave variável até 448 bits, sem patente), <strong>RC4</strong> (cifra de fluxo, muito usada no passado em SSL/WEP — hoje considerada insegura) e <strong>IDEA</strong> (International Data Encryption Algorithm, muito usado no PGP). Do lado da criptoanálise, as técnicas mais sofisticadas incluem a <strong>criptoanálise diferencial</strong> (compara pares de plaintexts com diferença controlada e analisa como as diferenças propagam) e a <strong>criptoanálise linear</strong> (busca aproximações lineares do comportamento dos S-boxes). O DES foi projetado com resistência à criptoanálise diferencial embutida na escolha dos S-boxes — algo que só foi reconhecido publicamente muito depois.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §8.2 (pp. 778–793)</p>
+    </section>
+
+    <section class="content-section" id="sec-8-3">
+      <h2>8.3 Algoritmos de Chave Pública</h2>
+      <p>O problema histórico da criptografia simétrica é a distribuição de chaves: antes de comunicar em segredo, as partes precisam compartilhar a chave secreta por algum canal seguro — que é exatamente o que não existe. Em 1976, Diffie e Hellman propuseram uma ideia revolucionária: criptossistemas de <strong>chave pública</strong>, nos quais a chave de cifragem é diferente da de decifragem e é computacionalmente inviável derivar uma da outra. O algoritmo E de cifragem e a <em>chave pública</em> são divulgados a todos; apenas o titular mantém a <em>chave privada</em> D. Três requisitos: (1) D(E(P)) = P; (2) é extremamente difícil deduzir D a partir de E; (3) E resiste ao ataque de chosen-plaintext.</p>
+
+      <h3>8.3.1 RSA</h3>
+      <p>O algoritmo mais usado é o <strong>RSA</strong> (Rivest, Shamir, Adleman, 1978), laureado com o Prêmio Turing de 2002. Baseia-se na dificuldade de fatorar números grandes. Os passos de geração de chaves:</p>
+      <ol>
+        <li>Escolha dois primos grandes p e q (tipicamente ≥ 1024 bits cada).</li>
+        <li>Compute n = p × q e z = (p−1) × (q−1).</li>
+        <li>Escolha d tal que d e z sejam coprimos (mdc(d, z) = 1).</li>
+        <li>Encontre e tal que e × d ≡ 1 (mod z).</li>
+      </ol>
+      <p>Chave pública = (e, n); chave privada = (d, n). Para cifrar: C = P<sup>e</sup> mod n. Para decifrar: P = C<sup>d</sup> mod n. Na prática, RSA é usado principalmente para distribuir <em>chaves de sessão</em> simétricas (AES), pois é 100–1000× mais lento que AES para grandes volumes de dados.</p>
+
+      <h3>8.3.2 Outros Algoritmos de Chave Pública</h3>
+      <p>Outros algoritmos baseados em logaritmos discretos: <strong>El Gamal</strong> (1985) e <strong>Schnorr</strong> (1991). Há também algoritmos baseados em <strong>curvas elípticas</strong> (Menezes e Vanstone, 1993), que oferecem segurança equivalente ao RSA com chaves muito menores (ex.: 256 bits em curvas elípticas ≈ 3072 bits RSA). O algoritmo da mochila (knapsack) de Merkle e Hellman, o primeiro algoritmo de chave pública proposto, foi quebrado por Shamir e não é mais usado.</p>
+
+      <!-- Widget: RSA com números pequenos -->
+      <div class="widget" id="widget-rsa">
+        <h4>Widget — RSA com Números Pequenos (didático)</h4>
+        <p style="font-size:.82rem;color:var(--muted);margin:.25rem 0 .75rem">⚠️ Fins exclusivamente educacionais. Estes valores são minúsculos; RSA real usa primos de ≥ 1024 bits.</p>
+        <div class="rsa-row" style="margin-bottom:.75rem">
+          <span style="font-size:.9rem">Primo p:</span>
+          <select id="rsa-p"><option>3</option><option>5</option><option>7</option><option selected>11</option><option>13</option><option>17</option><option>19</option></select>
+          <span style="font-size:.9rem">Primo q:</span>
+          <select id="rsa-q"><option>3</option><option>5</option><option>7</option><option>11</option><option selected>13</option><option>17</option><option>19</option></select>
+          <span style="font-size:.9rem">Mensagem M (0 &lt; M &lt; n):</span>
+          <input type="number" id="rsa-msg" value="42" min="1" max="200" style="width:70px;background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:.3rem .5rem">
+          <button onclick="rsaCompute()">Calcular</button>
+        </div>
+        <div class="rsa-grid" id="rsa-output" style="display:none">
+          <div><div class="rsa-label">n = p × q</div><div class="rsa-val" id="rsa-n">—</div></div>
+          <div><div class="rsa-label">φ(n) = (p-1)(q-1)</div><div class="rsa-val" id="rsa-phi">—</div></div>
+          <div><div class="rsa-label">Expoente público e</div><div class="rsa-val" id="rsa-e">—</div></div>
+          <div><div class="rsa-label">Expoente privado d</div><div class="rsa-val" id="rsa-d">—</div></div>
+          <div><div class="rsa-label">Cifertexto C = M<sup>e</sup> mod n</div><div class="rsa-val" id="rsa-c">—</div></div>
+          <div><div class="rsa-label">Decifrado P = C<sup>d</sup> mod n</div><div class="rsa-val" id="rsa-p-out">—</div></div>
+        </div>
+        <div id="rsa-msg-warn" style="color:var(--wrong);font-size:.85rem;display:none"></div>
+      </div>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §8.3 (pp. 793–797)</p>
+    </section>
+
+    <section class="content-section" id="sec-8-4">
+      <h2>8.4 Assinaturas Digitais</h2>
+      <p>Uma assinatura digital deve satisfazer três requisitos: (1) o receptor pode verificar a identidade do emissor; (2) o emissor não pode negar ter enviado a mensagem (<strong>não-repúdio</strong>); (3) o receptor não pode ter fabricado a mensagem. Diferente da assinatura manuscrita, a assinatura digital deve ser diferente para cada documento — uma cópia da assinatura isolada não deve poder ser reutilizada.</p>
+
+      <h3>8.4.1 Assinaturas com Chave Simétrica</h3>
+      <p>Uma abordagem é introduzir uma autoridade central confiável — <strong>Big Brother (BB)</strong> — que conhece as chaves simétricas de todos. Alice envia a BB uma mensagem cifrada com sua chave K<sub>A</sub> contendo: identidade de Bob, nonce R<sub>A</sub>, timestamp t e a mensagem P. BB decifra, verifica a autoria (só Alice tem K<sub>A</sub>), e encaminha a Bob uma mensagem cifrada com K<sub>B</sub> contendo todos os campos mais K<sub>BB</sub>(A, t, P) — a assinatura de BB. Se houver disputa, BB pode testemunhar. A desvantagem é que BB precisa estar online em toda comunicação e é um ponto único de confiança.</p>
+
+      <h3>8.4.2 Assinaturas com Chave Pública</h3>
+      <p>Com criptografia de chave pública, Alice assina P enviando E<sub>B</sub>(D<sub>A</sub>(P)) a Bob: primeiro aplica sua chave privada D<sub>A</sub> (que só ela conhece) e depois cifra com a chave pública de Bob. Bob decifra com D<sub>B</sub> e aplica E<sub>A</sub> (chave pública de Alice) para recuperar P — provando que veio de Alice. Esse esquema dispensa Big Brother, mas exige que a chave privada de Alice seja permanentemente mantida secreta (se Alice alegar roubo da chave privada, a assinatura perde validade). O padrão industrial é RSA; o NIST propôs também o <strong>DSS (Digital Signature Standard)</strong> baseado em El Gamal.</p>
+
+      <h3>8.4.3 Resumos de Mensagem (Message Digests)</h3>
+      <p>Cifrar documentos inteiros com RSA é lento. A solução é usar uma <strong>função de hash de sentido único (one-way hash function)</strong>, ou <strong>message digest</strong>, MD(P): dado qualquer P de comprimento arbitrário, produz uma saída de comprimento fixo com as propriedades: (1) fácil de computar MD(P); (2) impossível inverter (encontrar P dado MD(P)); (3) impossível encontrar P' ≠ P tal que MD(P') = MD(P) — resistência a colisão; (4) qualquer mudança de 1 bit em P altera drasticamente MD(P).</p>
+      <p>O protocolo de assinatura eficiente: Alice computa MD(P), assina o hash com sua chave privada — D<sub>A</sub>(MD(P)) — e envia (P, D<sub>A</sub>(MD(P))) a Bob. Bob computa MD(P) independentemente e verifica com E<sub>A</sub>. Isso é ordens de magnitude mais rápido que assinar P inteiro.</p>
+      <p>O algoritmo de hash mais usado historicamente foi o <strong>SHA-1</strong> (Secure Hash Algorithm 1, NIST/NSA): processa blocos de 512 bits e produz um hash de 160 bits. SHA-1 foi declarado obsoleto e substituído pela família <strong>SHA-2</strong> (SHA-256, SHA-384, SHA-512), resistente a ataques de colisão conhecidos. O MD5 (128 bits) foi amplamente usado mas está quebrado para fins de segurança.</p>
+
+      <h3>8.4.4 O Ataque do Aniversário</h3>
+      <p>O <strong>ataque do aniversário</strong> (birthday attack) explora o paradoxo do aniversário: em um grupo de 23 pessoas, a probabilidade de duas delas fazerem aniversário no mesmo dia supera 50%. Para funções de hash com saída de n bits, um atacante que gere ~2<sup>n/2</sup> mensagens aleatórias encontrará uma colisão (dois textos com o mesmo hash) com boa probabilidade. Isso significa que um hash de 64 bits é quebrado com apenas 2<sup>32</sup> operações — trivial. Por isso, hashes de segurança precisam de pelo menos 128 bits de saída (para resistência a colisão real são necessários 256 bits ou mais).</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §8.4 (pp. 797–806)</p>
+    </section>
+
+    <section class="content-section" id="sec-8-5">
+      <h2>8.5 Gerenciamento de Chaves Públicas</h2>
+      <p>A criptografia de chave pública resolve a distribuição de chaves, mas cria um novo problema: como Alice sabe que a chave pública que obteve realmente pertence a Bob e não a Trudy? Se Alice buscar a chave pública de Bob na Web, Trudy pode interceptar a requisição e substituir a chave pela sua própria — um ataque clássico de <strong>homem-no-meio (Man-in-the-Middle, MITM)</strong>. É preciso um mecanismo para vincular chaves públicas a identidades de forma verificável.</p>
+
+      <h3>8.5.1 Certificados</h3>
+      <p>A solução é uma <strong>Autoridade Certificadora (CA — Certification Authority)</strong>: uma organização confiável que emite <strong>certificados digitais</strong>. Um certificado vincula uma chave pública a um principal (pessoa, empresa, servidor) e é assinado digitalmente pela CA com sua chave privada. O fundamental: a CA não precisa estar online para a verificação — o certificado em si carrega a prova. Bob publica seu certificado; Alice valida a assinatura da CA usando a chave pública da CA (já conhecida). Trudy não tem a chave privada da CA, portanto não pode forjar um certificado válido.</p>
+
+      <h3>8.5.2 X.509</h3>
+      <p>Para evitar a proliferação de formatos incompatíveis de certificados, a ITU padronizou o <strong>X.509</strong> (RFC 5280 na versão IETF). Os campos principais de um certificado X.509v3 são: versão, número de série (identifica o certificado dentro da CA), algoritmo de assinatura, emissor (nome X.500 da CA), período de validade (início e fim), nome do sujeito, chave pública do sujeito, identificadores opcionais do emissor e do sujeito, extensões e a assinatura da CA (SHA-hash do certificado cifrado com a chave privada da CA). Os nomes são codificados em <strong>ASN.1 (Abstract Syntax Notation 1)</strong>, notação de herança OSI que é extremamente verbosa.</p>
+
+      <h3>8.5.3 Infraestrutura de Chave Pública (PKI)</h3>
+      <p>Uma única CA global seria gargalo e ponto único de falha. A solução é uma <strong>PKI (Public Key Infrastructure)</strong> hierárquica: uma CA raiz (root) certifica CAs regionais (RAs — Regional Authorities), que por sua vez certificam CAs folhas que emitem certificados para usuários finais. A validação forma uma <strong>cadeia de confiança (chain of trust)</strong>: Alice verifica o certificado de Bob examinando a cadeia Bob → CA → RA → root. A chave pública da raiz é pré-instalada nos browsers (mais de 100 âncoras de confiança nos navegadores modernos). Problemas importantes: (1) <strong>revogação</strong> — CAs publicam <strong>CRLs (Certificate Revocation Lists)</strong> com números de série de certificados revogados; (2) os diretórios que armazenam certificados precisam estar disponíveis.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §8.5 (pp. 806–813)</p>
+    </section>
+
+    <section class="content-section" id="sec-8-6">
+      <h2>8.6 Segurança de Comunicações</h2>
+      <p>Com os fundamentos criptográficos estabelecidos, esta seção mostra como aplicá-los em protocolos de rede reais: IPsec (camada de rede), firewalls (filtragem de pacotes), VPNs (redes privadas sobre infraestrutura pública) e segurança 802.11.</p>
+
+      <h3>8.6.1 IPsec</h3>
+      <p>O <strong>IPsec</strong> (IP Security, RFCs 2401–2406) é um framework de segurança na camada de rede. Uma "conexão" IPsec é chamada de <strong>SA (Security Association)</strong>: uma associação simplex (unidirecional) com um identificador de segurança. Para comunicação bidirecional, são necessárias duas SAs. O IPsec possui dois modos:</p>
+      <ul>
+        <li><strong>Modo transporte:</strong> o cabeçalho IPsec é inserido entre o cabeçalho IP e o TCP/UDP. Protege o conteúdo, mas os endereços IP ficam visíveis.</li>
+        <li><strong>Modo túnel:</strong> o pacote IP inteiro é encapsulado em um novo pacote IP com novo cabeçalho. Útil em VPNs: o firewall corporativo encapsula/desencapsula, e as máquinas internas nem precisam saber de IPsec.</li>
+      </ul>
+      <p>O IPsec define dois cabeçalhos: <strong>AH (Authentication Header)</strong> — oferece integridade e proteção contra replay (sequence numbers), mas <em>não</em> cifragem; e <strong>ESP (Encapsulating Security Payload)</strong> — oferece integridade, cifragem e proteção anti-replay. O ESP é mais completo e AH tende a ser descontinuado. A autenticação usa <strong>HMAC (Hashed Message Authentication Code)</strong>: hash do pacote mais a chave compartilhada, muito mais rápido que RSA. O estabelecimento de chaves é feito pelo protocolo <strong>IKE (Internet Key Exchange)</strong>, versão 2 (RFC 4306).</p>
+
+      <h3>8.6.2 Firewalls</h3>
+      <p>Um <strong>firewall</strong> é um dispositivo (ou software) que inspeciona todo o tráfego entre a rede interna e a externa, deixando passar apenas o que satisfaz uma política de segurança. Funciona como <strong>filtro de pacotes</strong> baseado em regras: endereço IP de origem/destino, porta de origem/destino, protocolo. Uma zona especial é a <strong>DMZ (DeMilitarized Zone)</strong>: segmento semi-público onde ficam servidores Web e de e-mail, acessíveis externamente mas isolados da rede interna.</p>
+      <p>Evoluções: <strong>firewalls com estado (stateful)</strong> rastreiam o estado das conexões TCP, permitindo regras como "aceitar respostas a conexões que nós iniciamos"; <strong>gateways de nível de aplicação</strong> inspecionam até o conteúdo da camada de aplicação, distinguindo, por exemplo, HTTP de navegação de HTTP de P2P. Limitações: firewalls violam a arquitetura em camadas (inspecionam camadas superiores), não protegem contra ataques internos (maioria dos incidentes graves) e são ineficazes contra DoS/DDoS.</p>
+
+      <h3>8.6.3 Redes Privadas Virtuais (VPNs)</h3>
+      <p>Uma <strong>VPN (Virtual Private Network)</strong> usa a Internet pública para interligar escritórios remotos com a aparência e a segurança de uma rede privada dedicada. O padrão é equipar cada escritório com um firewall/gateway VPN que cria túneis IPsec entre os pares. Para o tráfego dentro da VPN, os roteadores da Internet veem apenas pacotes IPsec cifrados — não enxergam os endereços internos nem o conteúdo. A topologia interna aparece plana e privada. Uma variante usa MPLS nos ISPs para separar o tráfego VPN do tráfego geral.</p>
+
+      <h3>8.6.4 Segurança 802.11</h3>
+      <p>Redes sem fio introduzem um problema: qualquer pessoa dentro do alcance de rádio pode escutar. O protocolo original de segurança 802.11 era o <strong>WEP (Wired Equivalent Privacy)</strong>, que se mostrou catastroficamente inseguro: usava RC4 com IVs de 24 bits repetidos, chave estática e sem autenticação adequada. O padrão foi substituído pelo <strong>WPA (Wi-Fi Protected Access)</strong> e depois pelo <strong>WPA2</strong>, baseado no protocolo <strong>802.11i</strong>: usa AES-CCMP para cifragem, autenticação por 802.1X com RADIUS para redes corporativas (ou PSK para residências), e deriva chaves de sessão temporárias por protocolo 4-way handshake, impedindo que a captura de tráfego passado decifre sessões futuras.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §8.6 (pp. 813–827)</p>
+    </section>
+
+    <section class="content-section" id="sec-8-7">
+      <h2>8.7 Protocolos de Autenticação</h2>
+      <p><strong>Autenticação</strong> é o processo pelo qual um processo verifica que seu parceiro de comunicação é de fato quem alega ser — não um impostor. Diferencia-se de <strong>autorização</strong> (o que o processo autenticado está permitido de fazer). Autenticação em redes inseguras é surpreendentemente difícil e requer protocolos criptográficos específicos, pois Trudy pode interceptar, modificar e reproduzir mensagens.</p>
+
+      <h3>8.7.1 Autenticação Baseada em Chave Secreta Compartilhada</h3>
+      <p>Se Alice e Bob já compartilham uma chave secreta K<sub>AB</sub>, usam um protocolo de <strong>desafio-resposta (challenge-response)</strong>: Alice envia sua identidade; Bob responde com um desafio R<sub>B</sub> (número aleatório grande); Alice cifra R<sub>B</sub> com K<sub>AB</sub> e devolve — apenas ela poderia ter feito isso. Para autenticação mútua, Alice também envia um desafio R<sub>A</sub> e Bob responde analogamente. O protocolo compactado de 3 mensagens parece mais eficiente, mas está sujeito ao <strong>ataque de reflexão (reflection attack)</strong>: Trudy abre duas sessões paralelas com Bob e usa as respostas de uma para completar os desafios da outra. Regras para projetar protocolos corretos: (1) o iniciador prova sua identidade antes; (2) iniciador e respondente usam chaves diferentes; (3) os desafios vêm de conjuntos distintos; (4) o protocolo deve ser resistente a sessões paralelas.</p>
+
+      <h3>8.7.2 Troca de Chaves Diffie-Hellman e o Ataque MITM</h3>
+      <p>A <strong>troca de chaves Diffie-Hellman</strong> permite que dois estranhos estabeleçam uma chave secreta compartilhada num canal público. Alice e Bob concordam em dois números públicos n (primo) e g. Alice escolhe secretamente x, envia g<sup>x</sup> mod n; Bob escolhe secretamente y, envia g<sup>y</sup> mod n. Ambos computam g<sup>xy</sup> mod n como chave secreta. A segurança baseia-se na dificuldade de calcular logaritmos discretos: Trudy vê g<sup>x</sup> mod n e g<sup>y</sup> mod n, mas não consegue derivar x ou y. Exemplo concreto com n=47, g=3: Alice (x=8) envia 28; Bob (y=10) envia 17; ambos chegam à chave 4.</p>
+      <p>O problema fatal: Diffie-Hellman isolado não autentica as partes. Trudy pode executar o ataque MITM intercalando-se entre Alice e Bob, estabelecendo chaves separadas com cada um e retransmitindo mensagens modificadas — ambos acham que se comunicam diretamente mas Trudy lê e altera tudo. <strong>A solução é combinar DH com autenticação</strong> — tipicamente via certificados e PKI.</p>
+
+      <!-- Widget: Diffie-Hellman passo a passo -->
+      <div class="widget" id="widget-dh">
+        <h4>Widget — Troca de Chaves Diffie-Hellman</h4>
+        <p style="font-size:.82rem;color:var(--muted);margin:.25rem 0 .75rem">Números pequenos para fins didáticos. Clique em "Próximo passo" para avançar a troca. Ative o "Ataque MITM (Trudy)" para ver como a interceptação funciona.</p>
+        <div style="margin-bottom:.75rem;display:flex;gap:.75rem;flex-wrap:wrap;align-items:center">
+          <span style="font-size:.9rem">p (primo):</span>
+          <select id="dh-p"><option value="47">47</option><option value="23">23</option><option value="53">53</option></select>
+          <span style="font-size:.9rem">g (gerador):</span>
+          <select id="dh-g"><option value="3">3</option><option value="5">5</option><option value="7">7</option></select>
+          <label style="font-size:.9rem;display:flex;align-items:center;gap:.4rem">
+            <input type="checkbox" id="dh-mitm"> Mostrar ataque MITM (Trudy)
+          </label>
+        </div>
+        <div class="dh-cols" id="dh-cols">
+          <div class="dh-col">
+            <h5>Alice</h5>
+            <div class="dh-step" id="dh-alice-steps"></div>
+          </div>
+          <div class="dh-mid">
+            <div class="dh-arrow">↔</div>
+            <div id="dh-channel" style="font-size:.75rem;color:var(--muted);text-align:center">Canal público</div>
+          </div>
+          <div class="dh-col">
+            <h5>Bob</h5>
+            <div class="dh-step" id="dh-bob-steps"></div>
+          </div>
+        </div>
+        <div class="dh-mitm" id="dh-mitm-box" style="display:none">
+          <h5>Trudy (MITM)</h5>
+          <div id="dh-trudy-steps" style="font-size:.82rem;line-height:1.6"></div>
+        </div>
+        <div style="margin-top:.75rem;display:flex;gap:.5rem;flex-wrap:wrap">
+          <button onclick="dhNextStep()">Próximo passo</button>
+          <button onclick="dhReset()">Reiniciar</button>
+        </div>
+        <div id="dh-result" style="margin-top:.6rem;font-size:.88rem;color:var(--accent-2)"></div>
+      </div>
+
+      <h3>8.7.3 Autenticação com Centro de Distribuição de Chaves (KDC)</h3>
+      <p>Com n usuários, cada par precisaria de uma chave compartilhada — total de n(n−1)/2 chaves. A alternativa é um <strong>KDC (Key Distribution Center)</strong>: cada usuário compartilha apenas uma chave com o KDC. Para Alice falar com Bob, ela solicita ao KDC uma <strong>chave de sessão K<sub>S</sub></strong>; o KDC gera K<sub>S</sub> e envia para Alice (cifrado com K<sub>A</sub>) e um "ticket" para Bob (cifrado com K<sub>B</sub>). Alice passa o ticket a Bob. Problema: <strong>replay attack</strong> — Trudy captura e retransmite o ticket para Bob mais tarde. Soluções: timestamps ou nonces. O protocolo <strong>Needham-Schroeder</strong> usa nonces (R<sub>A</sub>) para garantir frescor; o protocolo <strong>Otway-Rees</strong> é uma variante mais compacta.</p>
+
+      <h3>8.7.4 Autenticação com Kerberos</h3>
+      <p>O <strong>Kerberos</strong> (RFC 4120, versão 5) é um protocolo de autenticação amplamente usado (incluindo Windows Active Directory), baseado em Needham-Schroeder com a hipótese de relógios sincronizados. Envolve três servidores além da estação cliente: <strong>AS (Authentication Server)</strong> — verifica a identidade na hora do login; <strong>TGS (Ticket-Granting Server)</strong> — emite tickets para serviços específicos; <strong>servidor de serviço (Bob)</strong> — executa a tarefa. O fluxo: (1) Alice envia nome ao AS; (2) AS devolve chave de sessão para TGS e um ticket para o TGS; (3) Alice pede ticket para Bob ao TGS; (4) TGS devolve ticket cifrado com K<sub>B</sub> e chave de sessão K<sub>AB</sub>; (5–6) Alice usa o ticket para autenticar a Bob. A senha de Alice nunca trafega pela rede — é usada apenas para derivar K<sub>A</sub> localmente na estação por alguns milissegundos.</p>
+
+      <h3>8.7.5 Autenticação com Criptografia de Chave Pública</h3>
+      <p>Com PKI disponível, Alice e Bob obtêm os certificados um do outro via diretório. O protocolo: Alice envia sua identidade e um nonce R<sub>A</sub> cifrado com a chave pública de Bob; Bob responde com R<sub>A</sub>, seu nonce R<sub>B</sub> e uma proposta de chave de sessão K<sub>S</sub>, tudo cifrado com a chave pública de Alice; Alice confirma enviando K<sub>S</sub>(R<sub>B</sub>). Autenticação mútua sem KDC. Trudy não pode fabricar nenhuma mensagem pois não possui as chaves privadas de Alice nem de Bob.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §8.7 (pp. 827–841)</p>
+    </section>
+
+    <section class="content-section" id="sec-8-8">
+      <h2>8.8 Segurança de E-mail</h2>
+      <p>Mensagens de e-mail transitam por dezenas de máquinas intermediárias e podem ser lidas por qualquer operador de servidor ao longo do caminho. Esta seção cobre os dois principais sistemas de segurança de e-mail: PGP e S/MIME.</p>
+
+      <h3>8.8.1 PGP — Pretty Good Privacy</h3>
+      <p>O <strong>PGP (Pretty Good Privacy)</strong> foi criado por Phil Zimmermann (1991) com o lema "se a privacidade for ilegalizada, apenas os criminosos terão privacidade". É um pacote completo de segurança para e-mail: confidencialidade, autenticação, assinaturas digitais e compressão, distribuído gratuitamente. Zimmermann foi investigado pelo governo dos EUA por 5 anos sob leis de exportação de munições antes das acusações serem abandonadas.</p>
+      <p><strong>Como o PGP funciona (esquema híbrido):</strong> ao enviar uma mensagem M, o remetente:</p>
+      <ol>
+        <li>Comprime M para reduzir o tamanho e aumentar a entropia.</li>
+        <li>Gera uma <strong>chave de sessão aleatória K<sub>S</sub></strong> para uso único.</li>
+        <li>Cifra M com K<sub>S</sub> usando <strong>IDEA</strong> (cifra simétrica de 128 bits, semelhante a AES/DES).</li>
+        <li>Cifra K<sub>S</sub> com a <strong>chave pública RSA do destinatário</strong>.</li>
+        <li>Calcula o <strong>hash MD5 de M</strong> e assina o hash com a <strong>chave privada RSA do remetente</strong>.</li>
+        <li>Envia: (M cifrado) + (K<sub>S</sub> cifrado com RSA) + (assinatura).</li>
+      </ol>
+      <p>O destinatário inverte: decifra K<sub>S</sub> com sua chave privada, decifra M com K<sub>S</sub>, verifica a assinatura com a chave pública do remetente. Assim obtém confidencialidade + autenticidade + integridade em uma só operação, sem precisar cifrar a mensagem inteira com RSA (lento).</p>
+      <p><strong>Gerenciamento de chaves no PGP — Web of Trust:</strong> em vez de uma hierarquia de CAs, o PGP usa uma <strong>teia de confiança (web of trust)</strong>: cada usuário assina as chaves públicas de pessoas que conhece pessoalmente, criando uma rede descentralizada de confiança. Se Alice confia em Bob e Bob assinou a chave de Carol, Alice pode confiar em Carol transitivamente. Cada usuário mantém dois <strong>keyrings</strong>: um com seus próprios pares de chaves e outro com as chaves públicas de contatos, cada uma com um nível de confiança atribuído manualmente.</p>
+
+      <h3>8.8.2 S/MIME</h3>
+      <p>O <strong>S/MIME (Secure/Multipurpose Internet Mail Extensions)</strong> é o padrão corporativo alternativo ao PGP. Baseado no MIME e nos certificados X.509, oferece os mesmos serviços (confidencialidade, integridade, autenticação, não-repúdio), mas usa a hierarquia PKI tradicional com CAs — mais adequado a ambientes corporativos onde certificados são emitidos centralmente. Integrado nos principais clientes de e-mail (Outlook, Apple Mail). A troca de certificados acontece automaticamente ao enviar e-mails assinados pela primeira vez.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §8.8 (pp. 841–846)</p>
+    </section>
+
+    <section class="content-section" id="sec-8-9">
+      <h2>8.9 Segurança na Web</h2>
+      <p>A Web combina os problemas de segurança de todas as camadas anteriores com problemas específicos: nomes de recursos que podem ser falsificados, conexões que podem ser interceptadas e código executável baixado de sites desconhecidos que roda na máquina do usuário.</p>
+
+      <h3>8.9.1 Ameaças</h3>
+      <p>As ameaças incluem desfiguração de sites (defacement), ataques DDoS que inundant servidores, falsificação de preços em lojas online (MITM), roubo de números de cartão de crédito (intrusion), e ataques de engenharia social. Três categorias técnicas centrais são: nomeação insegura (DNS spoofing), conexões inseguras (respondido por SSL/TLS) e código móvel malicioso.</p>
+
+      <h3>8.9.2 Nomeação Segura — DNS Spoofing e DNSSEC</h3>
+      <p>O <strong>DNS spoofing</strong> (ou envenenamento de cache — poisoned cache) explora o fato de que o DNS usa UDP e não possui autenticação. Trudy pode injetar respostas forjadas no cache do servidor DNS do ISP de Alice, substituindo o IP de bob.com pelo seu próprio. Depois, sem precisar interceptar pacotes, Alice navega diretamente para o servidor de Trudy sem perceber. O ataque é viabilizado pelos IDs de consulta de apenas 16 bits e pelo fato de Trudy poder controlar o timing de respostas forjadas.</p>
+      <p>A solução é o <strong>DNSSEC</strong> (DNS Security, RFC 2535): cada zona DNS mantém um par de chaves pública/privada. Todas as respostas DNS são agrupadas em <strong>RRSets (Resource Record Sets)</strong> e assinados com a chave privada da zona. Os registros novos introduzidos incluem <strong>KEY</strong> (chave pública da zona) e <strong>SIG</strong> (assinatura do RRSet). O cliente valida a assinatura usando a chave pública da zona, que por sua vez é assinada pela zona pai — criando uma cadeia de confiança desde a raiz. As chaves privadas podem ser mantidas offline (em CD-ROM em cofre), assinando RRSets antecipadamente — sem custo criptográfico em tempo real.</p>
+
+      <h3>8.9.3 SSL/TLS</h3>
+      <p>O <strong>SSL (Secure Sockets Layer)</strong>, criado pela Netscape em 1995, é uma camada de segurança posicionada entre a camada de aplicação (HTTP) e a de transporte (TCP). Quando HTTP usa SSL, chama-se <strong>HTTPS</strong> (porta 443). Oferece: (1) negociação de parâmetros criptográficos; (2) autenticação do servidor pelo cliente (via certificado X.509); (3) comunicação cifrada; (4) proteção de integridade. O protocolo foi padronizado pelo IETF como <strong>TLS (Transport Layer Security, RFC 5246)</strong> — as mudanças em relação ao SSL v3 são pequenas mas suficientes para incompatibilidade.</p>
+      <p>O <strong>handshake SSL/TLS</strong> funciona assim:</p>
+      <ol>
+        <li>Alice envia: versão SSL, lista de algoritmos suportados e nonce R<sub>A</sub>.</li>
+        <li>Bob escolhe algoritmos, responde com nonce R<sub>B</sub>.</li>
+        <li>Bob envia sua cadeia de certificados X.509.</li>
+        <li>Bob sinaliza que terminou (ServerHelloDone).</li>
+        <li>Alice gera uma <strong>premaster key</strong> aleatória (384 bits), cifra com a chave pública de Bob, e envia.</li>
+        <li>Ambos derivam a session key combinando premaster key + ambos os nonces.</li>
+        <li>Alice sinaliza ChangeCipher + Finished.</li>
+        <li>Bob confirma com ChangeCipher + Finished.</li>
+      </ol>
+      <p>Para dados, SSL fragmenta em blocos de até 16 KB, comprime, aplica MAC (integridade), cifra e transmite. Algoritmos comuns: RC4-128 + MD5 (comércio eletrônico padrão) ou 3DES + SHA-1 (banking de alta segurança). RC4 revelou-se fraco; sistemas modernos usam AES-GCM.</p>
+
+      <!-- Widget: Explorador do handshake TLS -->
+      <div class="widget" id="widget-tls">
+        <h4>Widget — Handshake TLS (passo a passo)</h4>
+        <p style="font-size:.82rem;color:var(--muted);margin:.25rem 0 .75rem">Clique em "Próximo" para avançar cada etapa do handshake. Cada linha explica o que acontece e por quê.</p>
+        <div class="tls-hosts"><span>Alice (cliente)</span><span>Bob (servidor)</span></div>
+        <div class="tls-timeline" id="tls-timeline"></div>
+        <div class="tls-detail" id="tls-detail">Clique em "Próximo" para iniciar o handshake.</div>
+        <div class="tls-controls">
+          <button onclick="tlsNext()">Próximo →</button>
+          <button onclick="tlsReset()">Reiniciar</button>
+          <span class="tls-step-num" id="tls-step-num">Passo 0 / 8</span>
+        </div>
+      </div>
+
+      <h3>8.9.4 Segurança de Código Móvel</h3>
+      <p>Páginas Web modernas contêm código executável: <strong>applets Java</strong> (rodados em JVM — Java Virtual Machine — interpretada, confinados em uma <em>sandbox</em> que filtra chamadas ao sistema), <strong>controles ActiveX</strong> (binários x86 nativos, executados sem sandbox — baseiam-se apenas em <em>code signing</em> para autenticidade, o que é fundamentalmente inseguro), <strong>JavaScript</strong> (sem modelo de segurança formal — histórico de implementações com vazamentos), e <strong>extensões/plug-ins de navegador</strong> (integram-se ao núcleo do browser, code buggy = browser comprometido). <strong>Vírus</strong> são uma variante de código móvel auto-replicante; ao contrário dos exemplos anteriores, não são convidados — chegam via anexos, páginas infectadas ou exploits e infectam executáveis locais para se propagar.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §8.9 (pp. 846–860)</p>
+    </section>
+
+    <section class="content-section" id="sec-8-10">
+      <h2>8.10 Questões Sociais</h2>
+      <p>A segurança de redes não é apenas técnica — tem dimensões políticas e sociais profundas. Este capítulo toca brevemente três áreas: privacidade, liberdade de expressão e direitos autorais.</p>
+
+      <h3>8.10.1 Privacidade</h3>
+      <p>Criptografia forte — como o PGP com chaves de 2048 bits — coloca a privacidade das comunicações fora do alcance de qualquer governo ou corporação. Os governos não gostam disso: a criptografia torna mais difícil espionar criminosos, mas também jornalistas e opositores políticos. Respostas incluíram: restrições a exportação de software criptográfico (EUA até finais dos anos 90), a proposta do <strong>clipper chip</strong> (1993 — processador com backdoor governamental chamado <em>key escrow</em>, abandonado após enorme oposição pública) e diversas leis que exigem que operadoras forneçam chaves ou acesso. O debate privacidade × segurança pública continua sem resolução. Anonimizadores (<em>anonymous remailers</em>, <em>cypherpunk remailers</em>) permitem comunicação sem rastreabilidade — usados tanto por dissidentes políticos quanto por criminosos.</p>
+
+      <h3>8.10.2 Liberdade de Expressão</h3>
+      <p>A Internet trouxe a capacidade de publicar globalmente a custo zero — o que conflita com leis de difamação, incitação ao ódio, pornografia infantil e regulamentações locais. Governos tentam filtrar conteúdo via DNS blocking, IP blocking e deep packet inspection. Tecnologias como TOR (The Onion Router) e VPNs contornam censura, mas com custo de desempenho.</p>
+
+      <h3>8.10.3 Direitos Autorais</h3>
+      <p>Cópia digital perfeita e distribuição P2P tornam trivial a pirataria de músicas, filmes e software. Soluções tecnológicas (<em>DRM — Digital Rights Management</em>) são contornadas; soluções legais (processar usuários) criam relações públicas negativas. O modelo de negócios está migrando para streaming e acesso como serviço, o que contorna o problema da cópia.</p>
+
+      <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §8.10 (pp. 860–865)</p>
+    </section>
+
+    <section class="conclusion">
+      <h2>Conclusão</h2>
+      <p>A segurança de redes repousa sobre um conjunto restrito de fundamentos criptográficos — cifragem simétrica (AES), cifragem assimétrica (RSA), funções de hash (SHA) e trocas de chaves (Diffie-Hellman) — que se combinam de formas diferentes em cada protocolo. O <strong>princípio de Kerckhoff</strong> é o ponto de partida: toda a segurança está na chave, não no sigilo do algoritmo.</p>
+      <p>Os mecanismos de alto nível mapeiam diretamente sobre as camadas da pilha: <strong>IPsec</strong> protege fluxos na camada de rede; <strong>SSL/TLS</strong> protege conexões TCP entre aplicação e transporte; firewalls e VPNs protegem perímetros organizacionais; <strong>PGP e S/MIME</strong> protegem o e-mail ponta a ponta. A autenticação — distinguir Alice de Trudy — exige protocolos elaborados de desafio-resposta (Kerberos, HMAC) ou cadeias de certificados X.509 em uma PKI.</p>
+      <p>A dimensão social é inseparável da técnica: criptografia forte protege dissidentes e criminosos com igual eficácia. O debate entre privacidade e vigilância legítima não tem solução técnica — é político. O que a tecnologia pode fazer é tornar a vigilância custosa o suficiente para ser seletiva.</p>
+    </section>
+
+    <section class="exercises">
+      <h2>Exercícios</h2>
+
+      <div class="quiz" data-quiz>
+        <p class="question">1. O princípio de Kerckhoff afirma que:</p>
+        <ul class="options">
+          <li><button>A segurança depende de manter o algoritmo secreto.</button></li>
+          <li><button data-correct>A segurança deve depender apenas do segredo da chave, não do algoritmo.</button></li>
+          <li><button>Chaves simétricas são mais seguras que assimétricas.</button></li>
+          <li><button>One-time pads são o único algoritmo provadamente seguro.</button></li>
+        </ul>
+        <div class="explanation">Kerckhoff (1883): o algoritmo pode ser público; apenas a chave precisa ser secreta. Isso permite revisão acadêmica que identifica falhas antes que adversários o façam. "Segurança por obscuridade" não é segurança real.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">2. Por que o one-time pad é teoricamente inquebrável, mas impraticável?</p>
+        <ul class="options">
+          <li><button>Porque o algoritmo é complexo demais para implementar.</button></li>
+          <li><button>Porque só funciona com texto em inglês.</button></li>
+          <li><button data-correct>Porque a chave deve ser tão longa quanto a mensagem e precisa ser compartilhada por canal seguro antes — o mesmo problema que se queria resolver.</button></li>
+          <li><button>Porque qualquer computador moderno quebra por força bruta.</button></li>
+        </ul>
+        <div class="explanation">O one-time pad é perfeito: sem padrão estatístico, qualquer plaintext é possível para qualquer ciphertext. O problema é logístico: chave de mesmo tamanho da mensagem + canal seguro para distribuí-la previamente + sincronização frágil (um bit perdido corrompe tudo).</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">3. Qual a fraqueza crítica do modo ECB (Electronic Code Book)?</p>
+        <ul class="options">
+          <li><button>Não suporta chaves maiores que 128 bits.</button></li>
+          <li><button>É mais lento que CBC por processar blocos em série.</button></li>
+          <li><button data-correct>Blocos de plaintext idênticos produzem blocos de ciphertext idênticos, preservando padrões — como o famoso exemplo da imagem do pinguim Linux.</button></li>
+          <li><button>Propaga erros de um bloco para todos os blocos seguintes.</button></li>
+        </ul>
+        <div class="explanation">No ECB cada bloco é cifrado independentemente com a mesma chave. Estrutura repetitiva no plaintext (ex.: fundo sólido de uma imagem) produz ciphertext repetitivo — revelando padrões sem decifrar o conteúdo. O CBC resolve isso encadeando blocos com XOR.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">4. No RSA, quais números são públicos e quais são privados?</p>
+        <ul class="options">
+          <li><button>p e q são públicos; n e e são privados.</button></li>
+          <li><button data-correct>n e e (chave pública) são públicos; p, q e d (chave privada) são mantidos secretos.</button></li>
+          <li><button>Todos os números são públicos; a segurança está no algoritmo.</button></li>
+          <li><button>Somente e é público; todos os outros são privados.</button></li>
+        </ul>
+        <div class="explanation">O par (n, e) é a chave pública divulgada a todos. Os primos p e q — cuja fatoração de n os revelaria — e o expoente privado d devem ser destruídos ou guardados em segredo absoluto. A segurança está na dificuldade computacional de fatorar n = p × q.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">5. O que garante a propriedade de não-repúdio em assinaturas digitais?</p>
+        <ul class="options">
+          <li><button>O uso de timestamps nas mensagens.</button></li>
+          <li><button>A presença de um terceiro confiável como testemunha.</button></li>
+          <li><button data-correct>O fato de apenas o titular conhecer a chave privada usada para assinar — assim, se a assinatura é válida, só ele poderia tê-la gerado.</button></li>
+          <li><button>A velocidade do algoritmo SHA, que impede alterações em tempo real.</button></li>
+        </ul>
+        <div class="explanation">Não-repúdio: o emissor não pode negar ter enviado a mensagem porque a assinatura D_A(MD(P)) só pode ser produzida por quem possui D_A — a chave privada de Alice. Nem Bob consegue fabricar isso, pois ele não tem D_A.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">6. Explique por que o Diffie-Hellman, sozinho, não é suficiente para autenticação segura e como o ataque MITM explora essa limitação.</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">O DH permite que dois estranhos estabeleçam uma chave secreta sem canal seguro prévio, mas não autentica <em>com quem</em> você está trocando chaves. Trudy pode interceptar a mensagem 1 de Alice (contendo g^x mod n), substituir por g^z mod n para Bob, e fazer o mesmo na direção oposta. Resultado: Alice e Bob acham que se comunicam diretamente, mas Trudy estabeleceu chaves separadas com cada um e pode ler/alterar tudo. A solução é combinar DH com autenticação — tipicamente assinando os valores públicos com a chave privada de cada parte, verificável via certificado X.509.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">7. Quais são os três objetivos de segurança que uma assinatura digital fornece, e como cada um é obtido no protocolo P + D_A(MD(P))?</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer"><strong>Autenticidade:</strong> apenas Alice tem D_A, portanto só ela poderia ter produzido D_A(MD(P)). Bob verifica aplicando E_A ao resultado e comparando com MD(P). <strong>Integridade:</strong> qualquer alteração em P mudaria MD(P); a verificação falharia. <strong>Não-repúdio:</strong> como só Alice tem D_A, ela não pode negar ter enviado a mensagem — o tribunal pode verificar E_A(D_A(MD(P))) = MD(P).</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">8. O que o Kerberos usa para evitar o problema de replay attack que afeta protocolos KDC simples?</p>
+        <ul class="options">
+          <li><button>Números de sequência incrementais em cada mensagem.</button></li>
+          <li><button data-correct>Timestamps cifrados, assumindo relógios sincronizados — mensagens com timestamp velho são rejeitadas.</button></li>
+          <li><button>Um nonce gerado pelo servidor que invalida tickets antigos automaticamente.</button></li>
+          <li><button>Criptografia de chave pública em todos os tickets.</button></li>
+        </ul>
+        <div class="explanation">O Kerberos V5 assume relógios sincronizados entre clientes e servidores. Tickets contêm timestamps; um ticket reproduzido após o intervalo de tolerância (tipicamente 5 minutos) é rejeitado. Isso elimina o replay attack que afetava o protocolo básico de KDC da Fig. 8-39.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">9. Qual a diferença fundamental entre o modelo de confiança do PGP e o do S/MIME?</p>
+        <ul class="options">
+          <li><button>PGP usa criptografia assimétrica; S/MIME usa apenas simétrica.</button></li>
+          <li><button>S/MIME é gratuito; PGP exige licença comercial.</button></li>
+          <li><button data-correct>PGP usa web of trust (confiança descentralizada entre pares); S/MIME usa hierarquia de CAs (PKI centralizada).</button></li>
+          <li><button>PGP cifra apenas o corpo; S/MIME cifra cabeçalhos e corpo.</button></li>
+        </ul>
+        <div class="explanation">No PGP, cada usuário assina as chaves de quem conhece pessoalmente — a confiança se propaga transitivamente por uma rede descentralizada. No S/MIME, os certificados vêm de CAs reconhecidas (como no TLS de sites), com hierarquia formal. PGP é mais adequado para uso individual; S/MIME para ambientes corporativos.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">10. Por que o IPsec opera na camada de rede em vez da camada de aplicação, e qual é a desvantagem dessa escolha?</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">Na camada de rede, o IPsec protege <em>todos</em> os pacotes de todas as aplicações transparentemente, sem exigir modificação das aplicações — o que é valioso quando a maioria dos usuários não compreende segurança. A desvantagem é que segurança na camada de rede não é fim a fim entre processos: ela protege o canal entre hosts (ou gateways), mas um processo malicioso no mesmo host pode acessar dados já decifrados. Também não protege contra ataques de dentro do host — para isso seria necessário segurança na camada de aplicação.</div>
+      </div>
+    </section>
+
+    <section class="bibliography">
+      <h2>Bibliografia</h2>
+      <ul>
+        <li>TANENBAUM, A. S.; WETHERALL, D. <strong>Computer Networks</strong>. 5ª ed. Pearson, 2011. Capítulo 8 (pp. 763–876).</li>
+        <li>KUROSE, J. F.; ROSS, K. W. <strong>Computer Networking: A Top-Down Approach</strong>. 7ª ed. Pearson, 2017. Capítulo 8 — Security in Computer Networks.</li>
+        <li>RFC 5246 — <em>The Transport Layer Security (TLS) Protocol Version 1.2</em>. IETF, 2008. Disponível em: <a href="https://www.rfc-editor.org/rfc/rfc5246" target="_blank">rfc-editor.org/rfc/rfc5246</a>.</li>
+        <li>RFC 4120 — <em>The Kerberos Network Authentication Service (V5)</em>. IETF, 2005. Disponível em: <a href="https://www.rfc-editor.org/rfc/rfc4120" target="_blank">rfc-editor.org/rfc/rfc4120</a>.</li>
+        <li>Cloudflare Learning Center — <em>What is Public Key Cryptography?</em> Disponível em: <a href="https://www.cloudflare.com/learning/ssl/what-is-asymmetric-encryption/" target="_blank">cloudflare.com/learning/ssl/…</a>.</li>
+        <li>Wikipedia — <em>Pretty Good Privacy</em>. Disponível em: <a href="https://en.wikipedia.org/wiki/Pretty_Good_Privacy" target="_blank">en.wikipedia.org/wiki/Pretty_Good_Privacy</a>.</li>
+      </ul>
+    </section>
+    <nav class="chapter-nav">
+      <a href="cap7.html">← Capítulo anterior</a>
+    </nav>
+  </main>
+  <script src="../assets/widgets.js"></script>
+  <script>
+  // ===== Caesar Cipher Widget =====
+  (function() {
+    const plainEl = document.getElementById('caesar-plain');
+    const cipherEl = document.getElementById('caesar-cipher');
+    const kEl = document.getElementById('caesar-k');
+    const kOut = document.getElementById('caesar-k-out');
+    const freqChart = document.getElementById('freq-chart');
+
+    function caesarEncrypt(text, k) {
+      return text.toUpperCase().split('').map(c => {
+        if (c >= 'A' && c <= 'Z') {
+          return String.fromCharCode(((c.charCodeAt(0) - 65 + k) % 26) + 65);
+        }
+        return c;
+      }).join('');
+    }
+
+    function buildFreqChart(text) {
+      const counts = new Array(26).fill(0);
+      let total = 0;
+      for (const c of text.toUpperCase()) {
+        if (c >= 'A' && c <= 'Z') { counts[c.charCodeAt(0) - 65]++; total++; }
+      }
+      freqChart.innerHTML = '';
+      const max = Math.max(...counts, 1);
+      for (let i = 0; i < 26; i++) {
+        const wrap = document.createElement('div');
+        wrap.className = 'freq-bar-wrap';
+        const bar = document.createElement('div');
+        bar.className = 'freq-bar';
+        const pct = total > 0 ? (counts[i] / max) * 72 : 0;
+        bar.style.height = pct + 'px';
+        const lbl = document.createElement('div');
+        lbl.className = 'freq-label';
+        lbl.textContent = String.fromCharCode(65 + i);
+        wrap.appendChild(bar);
+        wrap.appendChild(lbl);
+        freqChart.appendChild(wrap);
+      }
+    }
+
+    function update() {
+      const k = parseInt(kEl.value);
+      kOut.textContent = k;
+      const enc = caesarEncrypt(plainEl.value, k);
+      cipherEl.value = enc;
+      buildFreqChart(enc);
+    }
+
+    plainEl.addEventListener('input', update);
+    kEl.addEventListener('input', update);
+    update();
+  })();
+
+  // ===== RSA Widget =====
+  function gcd(a, b) { return b === 0 ? a : gcd(b, a % b); }
+  function modpow(base, exp, mod) {
+    let result = 1n;
+    base = BigInt(base) % BigInt(mod);
+    exp = BigInt(exp);
+    const m = BigInt(mod);
+    while (exp > 0n) {
+      if (exp % 2n === 1n) result = result * base % m;
+      exp = exp / 2n;
+      base = base * base % m;
+    }
+    return Number(result);
+  }
+  function modInverse(e, phi) {
+    // Extended Euclidean
+    let [old_r, r] = [e, phi];
+    let [old_s, s] = [1, 0];
+    while (r !== 0) {
+      const q = Math.floor(old_r / r);
+      [old_r, r] = [r, old_r - q * r];
+      [old_s, s] = [s, old_s - q * s];
+    }
+    return ((old_s % phi) + phi) % phi;
+  }
+  function rsaCompute() {
+    const p = parseInt(document.getElementById('rsa-p').value);
+    const q = parseInt(document.getElementById('rsa-q').value);
+    const msg = parseInt(document.getElementById('rsa-msg').value);
+    const warn = document.getElementById('rsa-msg-warn');
+    const out = document.getElementById('rsa-output');
+
+    if (p === q) { warn.textContent = 'p e q devem ser primos distintos.'; warn.style.display='block'; out.style.display='none'; return; }
+    const n = p * q;
+    const phi = (p - 1) * (q - 1);
+
+    // Find e: gcd(e, phi) = 1, 1 < e < phi, prefer 65537 fallback
+    let e = 65537;
+    if (e >= phi || gcd(e, phi) !== 1) {
+      e = 3;
+      while (e < phi && gcd(e, phi) !== 1) e += 2;
+    }
+    const d = modInverse(e, phi);
+    if (msg >= n) { warn.textContent = `Mensagem M deve ser menor que n = ${n}. Use um valor menor.`; warn.style.display='block'; out.style.display='none'; return; }
+    warn.style.display = 'none';
+
+    const C = modpow(msg, e, n);
+    const P = modpow(C, d, n);
+
+    document.getElementById('rsa-n').textContent = n;
+    document.getElementById('rsa-phi').textContent = phi;
+    document.getElementById('rsa-e').textContent = e;
+    document.getElementById('rsa-d').textContent = d;
+    document.getElementById('rsa-c').textContent = C;
+    document.getElementById('rsa-p-out').textContent = P + (P === msg ? ' ✓' : ' ✗ (verifique M < n)');
+    out.style.display = 'grid';
+  }
+
+  // ===== Diffie-Hellman Widget =====
+  let dhStep = 0;
+  const dhSteps = [];
+
+  function dhPow(g, x, p) { return modpow(g, x, p); }
+
+  function buildDhSteps() {
+    const p = parseInt(document.getElementById('dh-p').value);
+    const g = parseInt(document.getElementById('dh-g').value);
+    const x = 8, y = 10, z = 6; // Alice, Bob, Trudy secret numbers
+    const gx = dhPow(g, x, p);
+    const gy = dhPow(g, y, p);
+    const gz = dhPow(g, z, p);
+    const sharedAB = dhPow(gy, x, p); // Alice computes
+    const sharedBA = dhPow(gx, y, p); // Bob computes
+    // MITM
+    const gxz = dhPow(gz, x, p); // Alice computes with Trudy's gz
+    const gyz = dhPow(gz, y, p); // Bob computes with Trudy's gz
+
+    return [
+      {
+        alice: `Escolhe segredo x = ${x}`,
+        bob: `Escolhe segredo y = ${y}`,
+        channel: '',
+        detail: `Alice e Bob concordam publicamente em p = ${p} (primo) e g = ${g} (gerador). Cada um escolhe um número secreto — Alice: x = ${x}, Bob: y = ${y}.`
+      },
+      {
+        alice: `Calcula: g^x mod p\n= ${g}^${x} mod ${p} = ${gx}`,
+        bob: `Calcula: g^y mod p\n= ${g}^${y} mod ${p} = ${gy}`,
+        channel: `→ ${gx} →  ← ${gy} ←`,
+        detail: `Alice envia ${gx} para Bob. Bob envia ${gy} para Alice. Trudy vê ambos os valores, mas não sabe x nem y.`
+      },
+      {
+        alice: `Chave = (g^y)^x mod p\n= ${gy}^${x} mod ${p} = ${sharedAB}`,
+        bob: `Chave = (g^x)^y mod p\n= ${gx}^${y} mod ${p} = ${sharedBA}`,
+        channel: `Chave compartilhada: ${sharedAB}`,
+        detail: `Alice eleva o valor de Bob (${gy}) a x = ${x}: ${sharedAB}. Bob eleva o valor de Alice (${gx}) a y = ${y}: ${sharedBA}. Ambos chegaram ao mesmo valor ${sharedAB} = g^(xy) mod ${p}!`
+      },
+    ];
+  }
+
+  function buildDhMitmSteps() {
+    const p = parseInt(document.getElementById('dh-p').value);
+    const g = parseInt(document.getElementById('dh-g').value);
+    const x = 8, y = 10, z = 6;
+    const gx = dhPow(g, x, p);
+    const gy = dhPow(g, y, p);
+    const gz = dhPow(g, z, p);
+    const keyAT = dhPow(gz, x, p); // Alice-Trudy shared
+    const keyBT = dhPow(gz, y, p); // Bob-Trudy shared
+    return `<strong>Trudy intercepta e substitui:</strong><br>
+    • Intercepta g^x=${gx} de Alice → manda g^z=${gz} para Bob<br>
+    • Intercepta g^y=${gy} de Bob → manda g^z=${gz} para Alice<br>
+    • Alice computa chave: ${gz}^${x} mod ${p} = <span class="highlight">${keyAT}</span> (compartilhada com Trudy)<br>
+    • Bob computa chave: ${gz}^${y} mod ${p} = <span class="highlight">${keyBT}</span> (compartilhada com Trudy)<br>
+    • Alice e Bob <em>acham</em> que se comunicam diretamente — mas Trudy lê tudo.`;
+  }
+
+  function dhNextStep() {
+    const steps = buildDhSteps();
+    if (dhStep >= steps.length) return;
+    const s = steps[dhStep];
+    const aliceEl = document.getElementById('dh-alice-steps');
+    const bobEl = document.getElementById('dh-bob-steps');
+    const channelEl = document.getElementById('dh-channel');
+    const resultEl = document.getElementById('dh-result');
+
+    aliceEl.innerHTML = s.alice.replace(/\n/g, '<br>');
+    bobEl.innerHTML = s.bob.replace(/\n/g, '<br>');
+    channelEl.textContent = s.channel;
+    resultEl.textContent = s.detail;
+
+    dhStep++;
+
+    if (dhStep === steps.length) {
+      const mitm = document.getElementById('dh-mitm');
+      if (mitm.checked) {
+        document.getElementById('dh-mitm-box').style.display = 'block';
+        document.getElementById('dh-trudy-steps').innerHTML = buildDhMitmSteps();
+      }
+    }
+  }
+
+  function dhReset() {
+    dhStep = 0;
+    document.getElementById('dh-alice-steps').textContent = '';
+    document.getElementById('dh-bob-steps').textContent = '';
+    document.getElementById('dh-channel').textContent = 'Canal público';
+    document.getElementById('dh-result').textContent = '';
+    document.getElementById('dh-mitm-box').style.display = 'none';
+    document.getElementById('dh-trudy-steps').innerHTML = '';
+  }
+
+  document.getElementById('dh-mitm').addEventListener('change', function() {
+    document.getElementById('dh-mitm-box').style.display = this.checked && dhStep >= 3 ? 'block' : 'none';
+    if (this.checked && dhStep >= 3) {
+      document.getElementById('dh-trudy-steps').innerHTML = buildDhMitmSteps();
+    }
+  });
+
+  // ===== TLS Handshake Widget =====
+  const tlsData = [
+    {
+      from: 'alice', label: 'ClientHello',
+      note_left: 'Versão TLS, lista de cipher suites, nonce R_A',
+      note_right: '',
+      detail: '<strong>ClientHello:</strong> Alice envia a versão TLS que suporta, a lista de algoritmos que conhece (cipher suites) e um nonce R_A aleatório. Isso inicia a negociação.'
+    },
+    {
+      from: 'bob', label: 'ServerHello + CipherSuite',
+      note_left: '',
+      note_right: 'Bob escolhe algoritmos, envia nonce R_B',
+      detail: '<strong>ServerHello:</strong> Bob escolhe os melhores algoritmos que ambos suportam e envia seu próprio nonce R_B. Os dois nonces serão usados para derivar a chave de sessão, garantindo que ela é única para esta conexão.'
+    },
+    {
+      from: 'bob', label: 'Certificate',
+      note_left: '',
+      note_right: 'Cadeia de certificados X.509 de Bob',
+      detail: '<strong>Certificate:</strong> Bob envia sua cadeia de certificados X.509. Alice verifica a cadeia até um root CA pré-instalado no browser. Isso autentica Bob — Alice sabe que está falando com o dono da chave pública.'
+    },
+    {
+      from: 'bob', label: 'ServerHelloDone',
+      note_left: '',
+      note_right: 'Bob terminou de enviar parâmetros',
+      detail: '<strong>ServerHelloDone:</strong> Bob sinaliza que terminou de enviar parâmetros de negociação. Alice pode agora gerar a premaster key.'
+    },
+    {
+      from: 'alice', label: 'ClientKeyExchange',
+      note_left: 'Premaster key cifrada com chave pública de Bob',
+      note_right: '',
+      detail: '<strong>ClientKeyExchange:</strong> Alice gera uma premaster key aleatória de 384 bits e a cifra com a chave pública de Bob (do certificado). Apenas Bob pode decifrar. Ambos derivam a session key a partir de: premaster key + R_A + R_B.'
+    },
+    {
+      from: 'alice', label: 'ChangeCipherSpec + Finished',
+      note_left: 'Alice ativa a cifragem',
+      note_right: '',
+      detail: '<strong>ChangeCipherSpec:</strong> Alice avisa que vai começar a usar a session key. O "Finished" é o primeiro dado cifrado — um hash de toda a conversa de handshake. Se Bob decifrar corretamente, as chaves estão sincronizadas.'
+    },
+    {
+      from: 'bob', label: 'ChangeCipherSpec + Finished',
+      note_left: '',
+      note_right: 'Bob confirma ativação',
+      detail: '<strong>ChangeCipherSpec (Bob):</strong> Bob confirma que também está usando a session key. O handshake está completo. A partir de agora, todos os dados são cifrados com AES (ou outro algoritmo negociado) e protegidos por MAC.'
+    },
+    {
+      from: 'both', label: 'Dados cifrados (HTTPS)',
+      note_left: 'HTTP cifrado',
+      note_right: 'HTTP cifrado',
+      detail: '<strong>Dados cifrados:</strong> A conexão HTTPS está estabelecida. O HTTP trafega inteiramente cifrado. Cada fragmento recebe: compressão → MAC (integridade) → cifragem. Um observador na rede vê apenas o tamanho e o timing — não o conteúdo.'
+    }
+  ];
+
+  let tlsStep = 0;
+
+  function tlsNext() {
+    if (tlsStep >= tlsData.length) return;
+    const tl = document.getElementById('tls-timeline');
+    const s = tlsData[tlsStep];
+
+    const row = document.createElement('div');
+    row.className = 'tls-step';
+    setTimeout(() => row.classList.add('shown'), 30);
+
+    const leftNote = document.createElement('div');
+    leftNote.className = 'tls-note';
+    leftNote.textContent = s.from === 'alice' ? s.note_left : (s.from === 'both' ? s.note_left : '');
+
+    const mid = document.createElement('div');
+    mid.style.textAlign = 'center';
+    const lbl = document.createElement('div');
+    lbl.className = 'tls-label';
+    lbl.textContent = s.label;
+    const arrow = document.createElement('div');
+    arrow.className = 'tls-arrow';
+    arrow.textContent = s.from === 'alice' ? '→' : (s.from === 'bob' ? '←' : '↔');
+    mid.appendChild(arrow);
+    mid.appendChild(lbl);
+
+    const rightNote = document.createElement('div');
+    rightNote.className = 'tls-note right';
+    rightNote.textContent = s.from === 'bob' ? s.note_right : (s.from === 'both' ? s.note_right : '');
+
+    row.appendChild(leftNote);
+    row.appendChild(mid);
+    row.appendChild(rightNote);
+    tl.appendChild(row);
+
+    document.getElementById('tls-detail').innerHTML = s.detail;
+    tlsStep++;
+    document.getElementById('tls-step-num').textContent = `Passo ${tlsStep} / ${tlsData.length}`;
+  }
+
+  function tlsReset() {
+    tlsStep = 0;
+    document.getElementById('tls-timeline').innerHTML = '';
+    document.getElementById('tls-detail').textContent = 'Clique em "Próximo" para iniciar o handshake.';
+    document.getElementById('tls-step-num').textContent = `Passo 0 / ${tlsData.length}`;
+  }
+  </script>
+</body>
+</html>
