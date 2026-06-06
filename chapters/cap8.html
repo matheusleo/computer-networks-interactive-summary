@@ -33,7 +33,7 @@
     .dh-mid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; padding-top: 1.5rem; }
     .dh-arrow { font-size: 1.4rem; color: var(--accent); }
     .dh-step { font-size: .82rem; line-height: 1.5; font-family: ui-monospace, Menlo, monospace; color: var(--text); }
-    .dh-step .highlight { color: var(--accent-2); font-weight: bold; }
+    .dh-step .highlight, .dh-mitm .highlight { color: var(--accent-2); font-weight: bold; }
     .dh-mitm { background: #3a1f1f; border: 1px solid var(--wrong); border-radius: 8px; padding: .75rem; margin-top: .75rem; font-size: .88rem; }
     .dh-mitm h5 { margin: 0 0 .4rem; color: var(--wrong); font-family: 'Helvetica Neue', Arial, sans-serif; }
 
@@ -143,7 +143,7 @@
         <li>Escolha d tal que d e z sejam coprimos (mdc(d, z) = 1).</li>
         <li>Encontre e tal que e × d ≡ 1 (mod z).</li>
       </ol>
-      <p>Chave pública = (e, n); chave privada = (d, n). Para cifrar: C = P<sup>e</sup> mod n. Para decifrar: P = C<sup>d</sup> mod n. Na prática, RSA é usado principalmente para distribuir <em>chaves de sessão</em> simétricas (AES), pois é 100–1000× mais lento que AES para grandes volumes de dados.</p>
+      <p>Chave pública = (e, n); chave privada = (d, n). Para cifrar: C = P<sup>e</sup> mod n. Para decifrar: P = C<sup>d</sup> mod n. Na prática, RSA é usado principalmente para distribuir <em>chaves de sessão</em> simétricas (AES), pois é 100–1000× mais lento que AES para grandes volumes de dados. <em>Nota prática:</em> na implementação real (e no widget abaixo), costuma-se fixar primeiro o expoente público e — frequentemente 65537 ou outro coprimo pequeno de z — e calcular d = e<sup>−1</sup> mod z pela identidade de Bézout; ambas as ordens de escolha produzem o mesmo par de chaves válido.</p>
 
       <h3>8.3.2 Outros Algoritmos de Chave Pública</h3>
       <p>Outros algoritmos baseados em logaritmos discretos: <strong>El Gamal</strong> (1985) e <strong>Schnorr</strong> (1991). Há também algoritmos baseados em <strong>curvas elípticas</strong> (Menezes e Vanstone, 1993), que oferecem segurança equivalente ao RSA com chaves muito menores (ex.: 256 bits em curvas elípticas ≈ 3072 bits RSA). O algoritmo da mochila (knapsack) de Merkle e Hellman, o primeiro algoritmo de chave pública proposto, foi quebrado por Shamir e não é mais usado.</p>
@@ -304,17 +304,18 @@
 
       <h3>8.8.1 PGP — Pretty Good Privacy</h3>
       <p>O <strong>PGP (Pretty Good Privacy)</strong> foi criado por Phil Zimmermann (1991) com o lema "se a privacidade for ilegalizada, apenas os criminosos terão privacidade". É um pacote completo de segurança para e-mail: confidencialidade, autenticação, assinaturas digitais e compressão, distribuído gratuitamente. Zimmermann foi investigado pelo governo dos EUA por 5 anos sob leis de exportação de munições antes das acusações serem abandonadas.</p>
-      <p><strong>Como o PGP funciona (esquema híbrido):</strong> ao enviar uma mensagem M, o remetente:</p>
+      <p><strong>Como o PGP funciona (esquema híbrido — Fig. 8-44):</strong> ao enviar uma mensagem M, o remetente executa os passos abaixo nesta ordem:</p>
       <ol>
-        <li>Comprime M para reduzir o tamanho e aumentar a entropia.</li>
-        <li>Gera uma <strong>chave de sessão aleatória K<sub>S</sub></strong> para uso único.</li>
-        <li>Cifra M com K<sub>S</sub> usando <strong>IDEA</strong> (cifra simétrica de 128 bits, semelhante a AES/DES).</li>
-        <li>Cifra K<sub>S</sub> com a <strong>chave pública RSA do destinatário</strong>.</li>
-        <li>Calcula o <strong>hash MD5 de M</strong> e assina o hash com a <strong>chave privada RSA do remetente</strong>.</li>
-        <li>Envia: (M cifrado) + (K<sub>S</sub> cifrado com RSA) + (assinatura).</li>
+        <li>Calcula o <strong>hash MD5 de M</strong> e assina o hash com a <strong>chave privada RSA do remetente (D<sub>A</sub>)</strong>, produzindo a assinatura digital.</li>
+        <li>Concatena M com a assinatura, formando o bloco <strong>P1</strong>.</li>
+        <li>Comprime P1 com <strong>ZIP</strong>, obtendo P1.Z — a compressão ocorre <em>após</em> a assinatura para que o hash seja sobre o texto legível original.</li>
+        <li>Gera uma <strong>chave de sessão aleatória K<sub>M</sub></strong> de uso único (128 bits).</li>
+        <li>Cifra P1.Z com K<sub>M</sub> usando <strong>IDEA</strong> (cifra simétrica de 128 bits).</li>
+        <li>Cifra K<sub>M</sub> com a <strong>chave pública RSA do destinatário (E<sub>B</sub>)</strong>, de modo que só o destinatário possa recuperá-la.</li>
+        <li>Converte o resultado para <strong>Base64</strong> (ASCII de 7 bits) para compatibilidade com servidores de e-mail que filtram bytes de controle.</li>
       </ol>
-      <p>O destinatário inverte: decifra K<sub>S</sub> com sua chave privada, decifra M com K<sub>S</sub>, verifica a assinatura com a chave pública do remetente. Assim obtém confidencialidade + autenticidade + integridade em uma só operação, sem precisar cifrar a mensagem inteira com RSA (lento).</p>
-      <p><strong>Gerenciamento de chaves no PGP — Web of Trust:</strong> em vez de uma hierarquia de CAs, o PGP usa uma <strong>teia de confiança (web of trust)</strong>: cada usuário assina as chaves públicas de pessoas que conhece pessoalmente, criando uma rede descentralizada de confiança. Se Alice confia em Bob e Bob assinou a chave de Carol, Alice pode confiar em Carol transitivamente. Cada usuário mantém dois <strong>keyrings</strong>: um com seus próprios pares de chaves e outro com as chaves públicas de contatos, cada uma com um nível de confiança atribuído manualmente.</p>
+      <p>O destinatário inverte: decodifica Base64 → decifra K<sub>M</sub> com sua chave privada RSA → decifra P1.Z com IDEA usando K<sub>M</sub> → descomprime → separa M da assinatura → verifica a assinatura com a chave pública RSA do remetente (E<sub>A</sub>). Assim obtém confidencialidade + autenticidade + integridade em uma só operação, sem cifrar a mensagem inteira com RSA (que seria 100–1000× mais lento).</p>
+      <p><strong>Gerenciamento de chaves no PGP — Web of Trust:</strong> em vez de uma hierarquia de CAs, o PGP usa uma <strong>teia de confiança (web of trust)</strong>: cada usuário assina as chaves públicas de pessoas que conhece pessoalmente, criando uma rede descentralizada de confiança. Se Alice confia em Bob e Bob assinou a chave de Carol, Alice pode confiar em Carol transitivamente. Cada usuário mantém dois <strong>keyrings</strong>: o <em>private key ring</em>, que armazena os próprios pares de chaves pública/privada (protegido por frase-senha), e o <em>public key ring</em>, que contém as chaves públicas de contatos conhecidos. Cada entrada no public key ring carrega dois campos de confiança: <em>key legitimacy</em> (grau de certeza de que a chave pertence ao titular declarado) e <em>owner trust</em> (grau de confiança de que esse titular assina chaves de terceiros com critério). A web of trust usa esses campos para propagar confiança transitiva: se Alice confia plenamente em Bob como signatário (owner trust alto) e Bob assinou a chave de Carol com key legitimacy plena, o PGP pode deduzir que a chave de Carol é legítima para Alice — sem nenhuma CA central.</p>
 
       <h3>8.8.2 S/MIME</h3>
       <p>O <strong>S/MIME (Secure/Multipurpose Internet Mail Extensions)</strong> é o padrão corporativo alternativo ao PGP. Baseado no MIME e nos certificados X.509, oferece os mesmos serviços (confidencialidade, integridade, autenticação, não-repúdio), mas usa a hierarquia PKI tradicional com CAs — mais adequado a ambientes corporativos onde certificados são emitidos centralmente. Integrado nos principais clientes de e-mail (Outlook, Apple Mail). A troca de certificados acontece automaticamente ao enviar e-mails assinados pela primeira vez.</p>
@@ -327,7 +328,7 @@
       <p>A Web combina os problemas de segurança de todas as camadas anteriores com problemas específicos: nomes de recursos que podem ser falsificados, conexões que podem ser interceptadas e código executável baixado de sites desconhecidos que roda na máquina do usuário.</p>
 
       <h3>8.9.1 Ameaças</h3>
-      <p>As ameaças incluem desfiguração de sites (defacement), ataques DDoS que inundant servidores, falsificação de preços em lojas online (MITM), roubo de números de cartão de crédito (intrusion), e ataques de engenharia social. Três categorias técnicas centrais são: nomeação insegura (DNS spoofing), conexões inseguras (respondido por SSL/TLS) e código móvel malicioso.</p>
+      <p>As ameaças incluem desfiguração de sites (defacement), ataques DDoS que inundam servidores, falsificação de preços em lojas online (MITM), roubo de números de cartão de crédito (intrusion), e ataques de engenharia social. Três categorias técnicas centrais são: nomeação insegura (DNS spoofing), conexões inseguras (respondido por SSL/TLS) e código móvel malicioso.</p>
 
       <h3>8.9.2 Nomeação Segura — DNS Spoofing e DNSSEC</h3>
       <p>O <strong>DNS spoofing</strong> (ou envenenamento de cache — poisoned cache) explora o fato de que o DNS usa UDP e não possui autenticação. Trudy pode injetar respostas forjadas no cache do servidor DNS do ISP de Alice, substituindo o IP de bob.com pelo seu próprio. Depois, sem precisar interceptar pacotes, Alice navega diretamente para o servidor de Trudy sem perceber. O ataque é viabilizado pelos IDs de consulta de apenas 16 bits e pelo fato de Trudy poder controlar o timing de respostas forjadas.</p>
@@ -346,6 +347,7 @@
         <li>Alice sinaliza ChangeCipher + Finished.</li>
         <li>Bob confirma com ChangeCipher + Finished.</li>
       </ol>
+      <p><em>Nota:</em> no protocolo real (RFC 5246, Fig. 8-50), ChangeCipherSpec e Finished são mensagens distintas em cada lado — totalizando 9 mensagens no handshake. Os passos 7 e 8 acima agrupam cada par por clareza pedagógica; o conteúdo criptográfico é o mesmo.</p>
       <p>Para dados, SSL fragmenta em blocos de até 16 KB, comprime, aplica MAC (integridade), cifra e transmite. Algoritmos comuns: RC4-128 + MD5 (comércio eletrônico padrão) ou 3DES + SHA-1 (banking de alta segurança). RC4 revelou-se fraco; sistemas modernos usam AES-GCM.</p>
 
       <!-- Widget: Explorador do handshake TLS -->
@@ -488,6 +490,27 @@
         <button class="reveal-btn">Mostrar resposta</button>
         <div class="answer">Na camada de rede, o IPsec protege <em>todos</em> os pacotes de todas as aplicações transparentemente, sem exigir modificação das aplicações — o que é valioso quando a maioria dos usuários não compreende segurança. A desvantagem é que segurança na camada de rede não é fim a fim entre processos: ela protege o canal entre hosts (ou gateways), mas um processo malicioso no mesmo host pode acessar dados já decifrados. Também não protege contra ataques de dentro do host — para isso seria necessário segurança na camada de aplicação.</div>
       </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">11. Usando o exemplo do livro (p = 3, q = 11, e = 3, d = 7, n = 33), cifre a mensagem M = 4 com a chave pública e verifique a decifração com a chave privada. Qual é o texto cifrado C?</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">
+          <strong>Cifragem:</strong> C = M<sup>e</sup> mod n = 4<sup>3</sup> mod 33 = 64 mod 33 = <strong>31</strong>.<br>
+          <strong>Decifração:</strong> P = C<sup>d</sup> mod n = 31<sup>7</sup> mod 33. Como 31 ≡ −2 (mod 33), temos (−2)<sup>7</sup> = −128 ≡ −128 + 4×33 = 4 (mod 33). Portanto P = <strong>4</strong> ✓ — round-trip correto.<br>
+          <em>Nota:</em> com primos tão pequenos o espaço de mensagens é limitado (M &lt; 33), mas o mecanismo é idêntico ao RSA real.
+        </div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">12. Qual é a principal diferença de escopo entre um firewall e o IPsec?</p>
+        <ul class="options">
+          <li><button data-correct>O firewall filtra tráfego no perímetro da rede por regras (mas não protege contra ataques internos); o IPsec provê proteção criptográfica fim-a-fim entre hosts ou gateways na camada de rede.</button></li>
+          <li><button>O firewall cifra todos os pacotes com AES; o IPsec usa apenas autenticação sem cifragem.</button></li>
+          <li><button>O IPsec substitui completamente o firewall em redes corporativas modernas.</button></li>
+          <li><button>Ambos operam na camada de aplicação e protegem apenas conexões TCP.</button></li>
+        </ul>
+        <div class="explanation">Um firewall inspeciona e filtra pacotes/conexões com base em regras de controle de acesso — é uma barreira de perímetro. Não oferece proteção criptográfica nem protege contra ameaças originadas dentro da rede. O IPsec (AH/ESP) opera na camada de rede e cifra/autentica pacotes entre endpoints, sendo transparente às aplicações e útil especialmente em VPNs. As duas tecnologias são complementares.</div>
+      </div>
     </section>
 
     <section class="bibliography">
@@ -605,7 +628,12 @@
     }
     const d = modInverse(e, phi);
     if (msg >= n) { warn.textContent = `Mensagem M deve ser menor que n = ${n}. Use um valor menor.`; warn.style.display='block'; out.style.display='none'; return; }
-    warn.style.display = 'none';
+    if (e === d) {
+      warn.textContent = `Atenção: com primos tão pequenos (φ = ${phi}), e e d coincidem (ambos ${e}). Isso é matematicamente correto, mas raro e didaticamente confuso — escolha primos maiores para um exemplo mais representativo.`;
+      warn.style.display = 'block';
+    } else {
+      warn.style.display = 'none';
+    }
 
     const C = modpow(msg, e, n);
     const P = modpow(C, d, n);
@@ -718,6 +746,9 @@
       document.getElementById('dh-trudy-steps').innerHTML = buildDhMitmSteps();
     }
   });
+
+  document.getElementById('dh-p').addEventListener('change', dhReset);
+  document.getElementById('dh-g').addEventListener('change', dhReset);
 
   // ===== TLS Handshake Widget =====
   const tlsData = [
