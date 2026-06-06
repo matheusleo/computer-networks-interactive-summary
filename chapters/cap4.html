@@ -32,11 +32,14 @@
 
       <div class="widget" data-aloha>
         <h4>Vazão do ALOHA: puro vs. slotted</h4>
-        <p>As curvas mostram a vazão <em>S</em> (quadros úteis por tempo de quadro) em função da carga oferecida <em>G</em> (tentativas por tempo de quadro). Ajuste o <em>slider</em> para ver os valores em um dado <em>G</em>.</p>
+        <p>As curvas mostram a vazão <em>S</em> (quadros úteis por tempo de quadro) em função da carga oferecida <em>G</em> (tentativas por tempo de quadro). Ajuste o <em>slider</em> para ver os valores em um dado <em>G</em>. Ative a opção abaixo para comparar com o CSMA não-persistente.</p>
         <canvas width="600" height="300" style="width:100%;background:#11181f;border-radius:6px;"></canvas>
         <label>Carga oferecida G = <output class="g-out">1.00</output></label>
         <input type="range" class="g-slider" min="0" max="3" step="0.01" value="1">
         <p>ALOHA puro: <span class="result pure-out">0.135</span> &nbsp;·&nbsp; ALOHA slotted: <span class="result slot-out">0.368</span></p>
+        <label style="display:flex;align-items:center;gap:.5rem;margin-top:.4rem;cursor:pointer;">
+          <input type="checkbox" class="csma-toggle"> Mostrar curva CSMA não-persistente (a → 0) e teto do ALOHA slotted
+        </label>
       </div>
 
       <h3>4.2.2 Protocolos com detecção de portadora (CSMA)</h3>
@@ -48,6 +51,8 @@
 
       <h3>4.2.4 Protocolos de contenção limitada</h3>
       <p>Contenção (ALOHA) é ótima em carga baixa (baixo atraso); protocolos sem colisão são ótimos em carga alta (eficiência fixa). Os protocolos de <strong>contenção limitada</strong> combinam os dois: usam contenção em carga baixa e técnica sem colisão em carga alta. A probabilidade de uma estação adquirir o canal com <em>k</em> concorrentes e probabilidade ótima <em>p</em> = 1/<em>k</em> é <code>((k−1)/k)<sup>k−1</sup></code>, que cai para 1/e quando <em>k</em> cresce. A solução é dividir as estações em grupos e fazer a contenção por grupo. O <strong>protocolo de varredura em árvore adaptativa</strong> (inspirado em testes de sangue do Exército dos EUA na 2ª Guerra) organiza as estações nas folhas de uma árvore binária: se há colisão na raiz, a busca desce recursivamente, ajustando o nível inicial da busca conforme a estimativa de carga.</p>
+
+      <p>Em termos de desempenho, o bit-map tem comportamento assimétrico: estações de número baixo esperam em média <em>1,5N</em> slots para transmitir (ficam no começo do bitmap, que passa inteiro antes de elas verem a chance), enquanto estações de número alto esperam em média <em>0,5N</em> slots — a espera média é <em>N</em> slots. Já o countdown binário elimina esses <em>log₂N</em> slots de overhead; a eficiência geral cai de 100% para <em>d/(d + log₂N)</em> sob contenção, mas o livro observa que, se o endereço do transmissor for o primeiro campo do quadro, os bits de arbitragem já servem como dado — eficiência 100%. O Token Ring (IEEE 802.5), o FDDI e o RPR (802.17), baseados em token passing, foram superados pela Ethernet comutada justamente porque os switches modernos entregam baixa latência sem o overhead de reserva dos protocolos sem colisão em carga baixa.</p>
 
       <div class="widget" data-csmacd>
         <h4>Simulador CSMA/CD: backoff exponencial binário</h4>
@@ -158,16 +163,57 @@
       <h3>4.8.2 Bridges com aprendizagem</h3>
       <p>A transparência é obtida com <strong>aprendizagem retroativa</strong> (<em>backward learning</em>). A bridge opera em modo promíscuo, vê todos os quadros e mantém uma tabela hash mapeando <em>endereço de origem → porta</em>. Ao chegar um quadro, ela aplica a regra: (1) se a porta de destino é a mesma da origem, <strong>descarta</strong> (já está do lado certo); (2) se são diferentes, <strong>encaminha</strong> para a porta de destino; (3) se o destino é desconhecido, faz <strong>flooding</strong> (envia por todas as portas exceto a de chegada). Com o tempo, a tabela se preenche e o flooding cessa. Cada entrada guarda um <em>timestamp</em>, atualizado a cada quadro daquela origem; um processo periódico remove entradas antigas (poucos minutos), adaptando-se a estações que mudam de lugar — sem intervenção manual. Como as bridges só olham o endereço de destino, podem começar a encaminhar antes de o quadro inteiro chegar (<strong>cut-through switching</strong>).</p>
 
+      <p>Do ponto de vista arquitetural, a bridge opera exclusivamente dentro da camada de enlace: o quadro sobe da subcamada física para a MAC estendida, passa por uma função de <strong>relay</strong> interna que consulta a tabela de encaminhamento e desce novamente para a porta de saída — sem jamais inspecionar o pacote IP contido no payload (isolamento de camadas preservado). Esse percurso em <em>store-and-forward</em> introduz latência proporcional ao tamanho do quadro, mas bridges modernas são implementadas em <strong>VLSI</strong>, realizando o lookup e a atualização da tabela em microssegundos. Para reduzir a latência, muitas bridges usam <em>cut-through switching</em> — também chamado de <strong>wormhole routing</strong> — que começa a retransmitir o quadro pela porta de saída assim que o endereço de destino é lido no cabeçalho, antes de o quadro inteiro ter chegado.</p>
+
       <h3>4.8.3 Bridges com árvore de cobertura (spanning tree)</h3>
       <p>Para aumentar a confiabilidade, usam-se <strong>enlaces redundantes</strong> entre bridges — mas isso cria <strong>laços</strong> na topologia, e um quadro de destino desconhecido sofre flooding que circula para sempre, multiplicando-se a cada volta. A solução é as bridges se comunicarem e sobreporem à topologia física uma <strong>árvore de cobertura</strong> (spanning tree): uma topologia fictícia, sem ciclos, que alcança todas as bridges. Como há exatamente um caminho entre cada par de estações, laços tornam-se impossíveis.</p>
       <p>O algoritmo distribuído (inventado por <strong>Radia Perlman</strong> em 1985, padronizado como IEEE 802.1D): primeiro elege-se uma <strong>bridge raiz</strong> — a de <em>menor identificador</em> (baseado no endereço MAC, único globalmente). Depois constrói-se a árvore de caminhos mais curtos da raiz até cada bridge; empates são resolvidos pela bridge de menor identificador. As bridges desligam as portas que não fazem parte da árvore. O algoritmo continua rodando durante a operação normal para detectar mudanças de topologia (a revisão de 2001 acelerou a reconvergência).</p>
 
+      <div class="widget" data-bridge>
+        <h4>Simulador de bridge com aprendizagem retroativa</h4>
+        <p>Duas portas (Porto 1: estações A e B · Porta 2: estações C e D). Clique nos botões abaixo para enviar quadros entre estações. A bridge aprende as origens e aplica as três regras: <strong>descartar</strong> (destino na mesma porta), <strong>encaminhar</strong> (destino em porta diferente) ou <strong>flooding</strong> (destino desconhecido).</p>
+        <div style="display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0;">
+          <button class="bridge-send" data-from="A" data-to="C">A → C</button>
+          <button class="bridge-send" data-from="C" data-to="A">C → A</button>
+          <button class="bridge-send" data-from="B" data-to="D">B → D</button>
+          <button class="bridge-send" data-from="D" data-to="B">D → B</button>
+          <button class="bridge-send" data-from="A" data-to="B">A → B</button>
+          <button class="bridge-send" data-from="C" data-to="D">C → D</button>
+        </div>
+        <div style="display:flex;gap:1rem;flex-wrap:wrap;margin-top:.5rem;">
+          <div style="flex:1;min-width:220px;">
+            <strong style="color:var(--accent);">Tabela de encaminhamento</strong>
+            <table class="bridge-table" style="width:100%;border-collapse:collapse;margin-top:.4rem;font-size:.88rem;">
+              <thead><tr>
+                <th style="text-align:left;padding:.3rem .5rem;border-bottom:1px solid var(--border);">Endereço</th>
+                <th style="text-align:left;padding:.3rem .5rem;border-bottom:1px solid var(--border);">Porta</th>
+                <th style="text-align:left;padding:.3rem .5rem;border-bottom:1px solid var(--border);">Idade (s)</th>
+              </tr></thead>
+              <tbody class="bridge-tbody"></tbody>
+            </table>
+          </div>
+          <div style="flex:1;min-width:220px;">
+            <strong style="color:var(--accent);">Registro de decisões</strong>
+            <div class="bridge-log" style="margin-top:.4rem;font-size:.85rem;max-height:160px;overflow-y:auto;"></div>
+          </div>
+        </div>
+        <button class="reset-btn" style="margin-top:.8rem;">Esvaziar tabela</button>
+      </div>
+
       <h3>4.8.4 Repetidores, hubs, bridges, switches, roteadores e gateways</h3>
       <p>Esses dispositivos diferem pela <strong>camada</strong> em que operam: <strong>repetidores</strong> e <strong>hubs</strong> são da camada física (lidam com bits/sinais elétricos, não entendem quadros; um hub junta linhas eletricamente, mantendo um único domínio de colisão); <strong>bridges</strong> e <strong>switches</strong> são da camada de enlace (olham o endereço MAC de 48 bits, isolam domínios de colisão por porta); <strong>roteadores</strong> são da camada de rede (removem o cabeçalho de enlace e roteiam pelo endereço IP de 32/128 bits, e são o meio certo para interligar tipos diferentes de rede); <strong>gateways de transporte</strong> ligam protocolos de transporte distintos (p.ex. TCP × SCTP); e <strong>gateways de aplicação</strong> traduzem o conteúdo (p.ex. e-mail ↔ SMS).</p>
+
+      <p>Um detalhe prático importante: cada porta de uma bridge pode operar a velocidades diferentes — 10, 100 ou 1000 Mbps — e a bridge precisa de <strong>buffer</strong> para absorver essa disparidade. Se uma porta Gigabit despeja bits numa porta de 10 Mbps mais rápido do que esta consegue retransmiti-los, o buffer pode esgotar e a bridge passa a <strong>descartar quadros</strong> silenciosamente, sem qualquer notificação ao transmissor. Por esse motivo, bridges modernas tendem a interligar portas de mesma velocidade (ou usar controle de fluxo em nível de enlace); para interligar tipos radicalmente diferentes de rede — p.ex. Ethernet e Wi-Fi com tamanhos de quadro e semânticas de endereço distintos — o dispositivo correto é o <strong>roteador</strong>, não a bridge.</p>
 
       <h3>4.8.5 VLANs (Redes Locais Virtuais)</h3>
       <p>Historicamente, quem estava na mesma LAN dependia da geografia do cabeamento — a topologia física determinava a lógica. Isso traz problemas de <strong>segurança</strong> (RH e público na mesma LAN), <strong>carga</strong> (um departamento saturando o tráfego de outro) e <strong>tráfego de broadcast</strong> (cada broadcast consome capacidade de toda a LAN; uma placa defeituosa pode causar uma <em>broadcast storm</em> que paralisa todas as LANs interligadas). A <strong>VLAN</strong> (Virtual LAN), padronizada como IEEE 802.1Q, resolve isso recabeando o prédio <strong>por software</strong>: o administrador define quantas VLANs existem e quais máquinas pertencem a cada uma (informalmente nomeadas por cores, p.ex. VLAN cinza e branca). Switches cientes de VLAN usam tabelas de configuração dizendo quais VLANs são acessíveis por quais portas, e encaminham/flooding apenas pelas portas marcadas com a cor correta.</p>
       <p>Para o switch saber a que VLAN um quadro pertence, o <strong>802.1Q</strong> alterou o cabeçalho Ethernet — feito raro e delicado, já que existiam centenas de milhões de placas. A chave foi perceber que os campos de VLAN só são usados pelas bridges, não pelas estações: a primeira bridge ciente de VLAN <em>adiciona</em> a etiqueta e a última a <em>remove</em>, de modo que placas legadas não precisam mudar. O novo formato insere um par de campos de 2 bytes: o <strong>VLAN protocol ID</strong> (sempre 0x8100, que por ser &gt; 1500 é lido como <em>tipo</em>) e um campo com o <strong>VLAN identifier</strong> (12 bits, a cor), um campo <em>Priority</em> de 3 bits (para QoS) e o bit <em>CFI</em>. O limite de tamanho do quadro subiu de 1518 para 1522 bytes. Curiosamente, a VLAN reintroduz algo parecido com uma <em>conexão</em>: cada quadro carrega um identificador usado como índice numa tabela, como nas redes orientadas a conexão.</p>
+      <div class="widget" data-vlan>
+        <h4>Explorador da etiqueta 802.1Q (quadro Ethernet com VLAN tag)</h4>
+        <p>Clique em cada campo do quadro para ver sua função. Os campos em destaque (<strong style="color:#f0c060;">Tag 802.1Q</strong>) são inseridos pela primeira bridge ciente de VLAN e removidos pela última.</p>
+        <div class="vlan-frame" style="display:flex;flex-wrap:wrap;gap:2px;margin-top:.5rem;"></div>
+        <div class="vlan-detail" style="margin-top:1rem;padding:.85rem;background:var(--surface-2);border-radius:6px;min-height:3rem;">Selecione um campo acima.</div>
+      </div>
       <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §4.8 (pp. 332–349).</p>
     </section>
     <section class="conclusion">
@@ -268,6 +314,23 @@
         <button class="reveal-btn">Mostrar resposta</button>
         <div class="answer">O tráfego de computadores é intermitente (<em>bursty</em>), com picos da ordem de 1000:1 sobre a média. Com FDM/TDM, a fatia de um usuário em silêncio fica ociosa e ninguém mais a usa. Pela teoria de filas, dividir um canal de capacidade C em N subcanais piora o atraso médio por um fator N (T<sub>N</sub> = N·T) — uma fila única alimentando uma estação rápida é sempre melhor. Tráfego telefônico, por ser contínuo e previsível, casa bem com fatias fixas; tráfego de dados não.</div>
       </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">11. O protocolo de countdown binário atinge eficiência de 100%. Por que isso ocorre, comparado à eficiência <em>d/(d+N)</em> do protocolo de bit-map?</p>
+        <ul class="options">
+          <li><button data-correct>No countdown binário, o endereço do emissor vencedor é transmitido durante o período de contenção; se esse endereço for o primeiro campo do quadro, nenhum bit é desperdiçado — a arbitragem e o início do quadro se sobrepõem.</button></li>
+          <li><button>Porque o countdown binário usa token passing, eliminando colisões por completo.</button></li>
+          <li><button>Porque o countdown binário reduz o período de contenção para apenas 1 slot, independentemente de N.</button></li>
+          <li><button>Porque o countdown binário só funciona com carga baixa, onde a maioria das estações está em silêncio.</button></li>
+        </ul>
+        <div class="explanation">No bit-map, N slots de reserva precedem cada rodada de transmissão, dando eficiência <em>d/(d+N)</em> — com carga baixa (poucos emissores) isso melhora para <em>d/(d+1)</em>, mas ainda há overhead. No countdown binário a arbitragem usa apenas log₂N bits (um por posição de endereço), resultando em eficiência <em>d/(d+log₂N)</em>; e se o endereço do vencedor coincidir com o início do quadro de dados, esses bits contam para o próprio quadro, elevando a eficiência a 100%.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">12. Descreva as três regras de encaminhamento de uma bridge com aprendizagem retroativa e explique por que o flooding cessa com o tempo.</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">A bridge mantém uma tabela hash <em>endereço MAC → porta</em> atualizada ao ver cada quadro: (1) <strong>Descartar:</strong> se a porta de destino é a mesma de onde chegou o quadro (o destino já está do mesmo lado do segmento, encaminhar seria inútil); (2) <strong>Encaminhar:</strong> se o destino está em porta diferente da de origem (enviar apenas pela porta correta, sem inundar o restante); (3) <strong>Flooding:</strong> se o endereço de destino não está na tabela (enviar por todas as portas exceto a de chegada, para que o destino receba o quadro e revele sua localização). O flooding cessa gradualmente porque cada quadro que a bridge <em>recebe</em> ensina a porta de origem do remetente; à medida que todas as estações transmitem, a tabela se completa. Entradas têm <em>timestamps</em> e são removidas após alguns minutos de inatividade, permitindo que a bridge se adapte a estações que mudam de porta (p.ex. notebook reconectado em outra tomada) — sem intervenção manual.</div>
+      </div>
     </section>
     <section class="bibliography">
       <h2>Bibliografia</h2>
@@ -297,41 +360,75 @@
     const gOut = w.querySelector('.g-out');
     const pureOut = w.querySelector('.pure-out');
     const slotOut = w.querySelector('.slot-out');
+    const csmaToggle = w.querySelector('.csma-toggle');
     const W = cv.width, H = cv.height, padL = 46, padB = 28, padT = 14, padR = 14;
-    const Gmax = 3, Smax = 0.4;
-    const sx = g => padL + (g / Gmax) * (W - padL - padR);
-    const sy = s => H - padB - (s / Smax) * (H - padT - padB);
+    const Gmax = 3;
     const pure = g => g * Math.exp(-2 * g);
     const slot = g => g * Math.exp(-g);
+    // CSMA não-persistente, atraso de propagação a → 0: S = G/(1+G)
+    const csma = g => g / (1 + g);
 
-    function curve(fn, color) {
+    function getSmaxYticks(showCsma) {
+      if (showCsma) return { Smax: 1.0, ticks: [0, 0.2, 0.4, 0.6, 0.8, 1.0] };
+      return { Smax: 0.4, ticks: [0, 0.1, 0.2, 0.3, 0.4] };
+    }
+    function curve(fn, color, Smax, sx, sy) {
       ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
       for (let i = 0; i <= 300; i++) {
         const g = (i / 300) * Gmax;
-        const x = sx(g), y = sy(fn(g));
+        const x = sx(g), y = sy(fn(g), Smax);
         i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
       }
       ctx.stroke();
     }
     function draw(g) {
+      const showCsma = csmaToggle && csmaToggle.checked;
+      const { Smax, ticks } = getSmaxYticks(showCsma);
+      const sx = gg => padL + (gg / Gmax) * (W - padL - padR);
+      const sy = (s, sm) => H - padB - (s / sm) * (H - padT - padB);
       ctx.clearRect(0, 0, W, H);
       // axes
       ctx.strokeStyle = '#3a4650'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(padL, padT); ctx.lineTo(padL, H - padB); ctx.lineTo(W - padR, H - padB); ctx.stroke();
       ctx.fillStyle = '#9aa5ad'; ctx.font = '11px sans-serif';
       for (let gg = 0; gg <= Gmax; gg++) { ctx.fillText(gg.toFixed(0), sx(gg) - 3, H - padB + 14); }
-      [0, 0.1, 0.2, 0.3, 0.4].forEach(s => ctx.fillText(s.toFixed(1), 8, sy(s) + 3));
+      ticks.forEach(s => ctx.fillText(s.toFixed(1), 8, sy(s, Smax) + 3));
       ctx.fillText('G (carga oferecida)', W / 2 - 40, H - 4);
       ctx.save(); ctx.translate(12, H / 2 + 30); ctx.rotate(-Math.PI / 2); ctx.fillText('S (vazão)', 0, 0); ctx.restore();
-      curve(pure, '#e0a458');
-      curve(slot, '#4fb3a9');
+      // CSMA curva e teto (se ativo)
+      if (showCsma) {
+        // Linha horizontal tracejada S = 1/e (teto do ALOHA slotted)
+        const sTeto = 1 / Math.E;
+        ctx.strokeStyle = 'rgba(79,179,169,0.4)'; ctx.lineWidth = 1; ctx.setLineDash([6, 4]);
+        ctx.beginPath(); ctx.moveTo(padL, sy(sTeto, Smax)); ctx.lineTo(W - padR, sy(sTeto, Smax)); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(79,179,169,0.6)'; ctx.font = '10px sans-serif';
+        ctx.fillText('teto ALOHA slotted (1/e ≈ 0,368)', padL + 4, sy(sTeto, Smax) - 4);
+        // Curva CSMA não-persistente
+        curve(csma, '#a87cce', Smax, sx, sy);
+      }
+      curve(pure, '#e0a458', Smax, sx, sy);
+      curve(slot, '#4fb3a9', Smax, sx, sy);
+      // Anotações dos picos (B2)
+      const purePeak = { g: 0.5, s: pure(0.5) };
+      const slotPeak = { g: 1.0, s: slot(1.0) };
+      ctx.font = '10px sans-serif';
+      ctx.fillStyle = '#e0a458';
+      ctx.fillText('G=0,5 S≈0,184', sx(purePeak.g) + 6, sy(purePeak.s, Smax) - 6);
+      ctx.beginPath(); ctx.arc(sx(purePeak.g), sy(purePeak.s, Smax), 4, 0, 7); ctx.fill();
+      ctx.fillStyle = '#4fb3a9';
+      ctx.fillText('G=1 S≈0,368', sx(slotPeak.g) + 6, sy(slotPeak.s, Smax) - 6);
+      ctx.beginPath(); ctx.arc(sx(slotPeak.g), sy(slotPeak.s, Smax), 4, 0, 7); ctx.fill();
       // markers at g
-      ctx.fillStyle = '#e0a458'; ctx.beginPath(); ctx.arc(sx(g), sy(pure(g)), 4, 0, 7); ctx.fill();
-      ctx.fillStyle = '#4fb3a9'; ctx.beginPath(); ctx.arc(sx(g), sy(slot(g)), 4, 0, 7); ctx.fill();
+      ctx.fillStyle = '#e0a458'; ctx.beginPath(); ctx.arc(sx(g), sy(pure(g), Smax), 4, 0, 7); ctx.fill();
+      ctx.fillStyle = '#4fb3a9'; ctx.beginPath(); ctx.arc(sx(g), sy(slot(g), Smax), 4, 0, 7); ctx.fill();
+      if (showCsma) { ctx.fillStyle = '#a87cce'; ctx.beginPath(); ctx.arc(sx(g), sy(csma(g), Smax), 4, 0, 7); ctx.fill(); }
       ctx.strokeStyle = '#556'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(sx(g), padT); ctx.lineTo(sx(g), H - padB); ctx.stroke(); ctx.setLineDash([]);
       // legend
-      ctx.fillStyle = '#e0a458'; ctx.fillText('— ALOHA puro: S = G·e^(−2G)', W - 230, padT + 10);
-      ctx.fillStyle = '#4fb3a9'; ctx.fillText('— ALOHA slotted: S = G·e^(−G)', W - 230, padT + 26);
+      const legendX = W - 240;
+      ctx.fillStyle = '#e0a458'; ctx.font = '11px sans-serif'; ctx.fillText('— ALOHA puro: S = G·e^(−2G)', legendX, padT + 10);
+      ctx.fillStyle = '#4fb3a9'; ctx.fillText('— ALOHA slotted: S = G·e^(−G)', legendX, padT + 26);
+      if (showCsma) { ctx.fillStyle = '#a87cce'; ctx.fillText('— CSMA não-persistente: S = G/(1+G)', legendX, padT + 42); }
     }
     function update() {
       const g = parseFloat(slider.value);
@@ -341,6 +438,7 @@
       draw(g);
     }
     slider.addEventListener('input', update);
+    if (csmaToggle) csmaToggle.addEventListener('change', update);
     update();
   })();
 
@@ -493,6 +591,114 @@
         frame.querySelectorAll('button').forEach(b => b.style.borderColor = 'var(--border)');
         cell.style.borderColor = 'var(--accent)';
         detail.innerHTML = '<strong style="color:var(--accent);">' + f.name + '</strong> (' + f.size + ')<br>' + f.info;
+      });
+      frame.appendChild(cell);
+    });
+  })();
+
+  // ---- Widget: simulador de bridge com aprendizagem retroativa ----
+  (function () {
+    const w = document.querySelector('[data-bridge]');
+    if (!w) return;
+    // Mapeamento estação → porta
+    const stationPort = { A: 1, B: 1, C: 2, D: 2 };
+    // Tabela de encaminhamento: { addr: { port, ts } }
+    let table = {};
+    const tbody = w.querySelector('.bridge-tbody');
+    const logDiv = w.querySelector('.bridge-log');
+    const resetBtn = w.querySelector('.reset-btn');
+
+    function renderTable() {
+      tbody.innerHTML = '';
+      const now = Date.now();
+      Object.entries(table).forEach(([addr, { port, ts }]) => {
+        const age = Math.round((now - ts) / 1000);
+        const tr = document.createElement('tr');
+        tr.innerHTML = '<td style="padding:.3rem .5rem;border-bottom:1px solid var(--border);">' + addr + '</td>'
+          + '<td style="padding:.3rem .5rem;border-bottom:1px solid var(--border);">Porta ' + port + '</td>'
+          + '<td style="padding:.3rem .5rem;border-bottom:1px solid var(--border);">' + age + 's</td>';
+        tbody.appendChild(tr);
+      });
+      if (!Object.keys(table).length) {
+        tbody.innerHTML = '<tr><td colspan="3" style="padding:.4rem .5rem;color:var(--muted);">Tabela vazia</td></tr>';
+      }
+    }
+
+    function log(msg, type) {
+      const d = document.createElement('div');
+      d.style.cssText = 'padding:.3rem .4rem;margin:.2rem 0;border-radius:4px;background:var(--surface-2);border-left:3px solid '
+        + (type === 'fwd' ? 'var(--correct)' : type === 'drop' ? 'var(--muted)' : 'var(--accent)') + ';';
+      d.innerHTML = msg;
+      logDiv.prepend(d);
+    }
+
+    function send(from, to) {
+      const srcPort = stationPort[from];
+      // Aprendizado: registra a origem
+      table[from] = { port: srcPort, ts: Date.now() };
+      const dstPort = table[to] ? table[to].port : null;
+      let decision;
+      if (dstPort === null) {
+        decision = '<strong>Flooding</strong> — destino ' + to + ' desconhecido: quadro enviado por todas as portas exceto Porta ' + srcPort + '.';
+        log(from + ' → ' + to + ': ' + decision, 'flood');
+      } else if (dstPort === srcPort) {
+        decision = '<strong>Descartado</strong> — ' + to + ' está na mesma Porta ' + srcPort + ' que ' + from + ': não é necessário encaminhar.';
+        log(from + ' → ' + to + ': ' + decision, 'drop');
+      } else {
+        decision = '<strong>Encaminhado</strong> para Porta ' + dstPort + ' — ' + to + ' está em porta diferente de ' + from + '.';
+        log(from + ' → ' + to + ': ' + decision, 'fwd');
+      }
+      renderTable();
+    }
+
+    w.querySelectorAll('.bridge-send').forEach(btn => {
+      btn.addEventListener('click', () => send(btn.dataset.from, btn.dataset.to));
+    });
+    resetBtn.addEventListener('click', () => {
+      table = {};
+      logDiv.innerHTML = '';
+      renderTable();
+    });
+    renderTable();
+  })();
+
+  // ---- Widget: explorador da etiqueta 802.1Q ----
+  (function () {
+    const w = document.querySelector('[data-vlan]');
+    if (!w) return;
+    const frame = w.querySelector('.vlan-frame');
+    const detail = w.querySelector('.vlan-detail');
+    const fields = [
+      { name: 'Destino', size: '6 bytes', flex: 6, tag: false,
+        info: 'Endereço MAC de 48 bits do receptor. O primeiro bit distingue endereços individuais (0) de grupo/multicast (1). No contexto VLAN, a bridge entrega o quadro apenas pelas portas que pertencem à VLAN identificada pelo VID.' },
+      { name: 'Origem', size: '6 bytes', flex: 6, tag: false,
+        info: 'Endereço MAC de 48 bits do transmissor. A bridge usa este campo para preencher sua tabela de aprendizagem (origem → porta) assim que o quadro chega.' },
+      { name: 'Tag 802.1Q', size: '4 bytes', flex: 4, tag: true,
+        info: '<strong>Tag VLAN (4 bytes = 2 + 2):</strong><br>'
+          + '• <strong>VLAN Protocol ID (2 bytes) = 0x8100</strong> — por ser maior que 1500 é interpretado como campo <em>Type</em> por placas legadas, que assim tratam o quadro como se fosse de um protocolo desconhecido. As bridges cientes de VLAN reconhecem 0x8100 e processam os próximos 2 bytes como a etiqueta.<br>'
+          + '• <strong>Priority (3 bits)</strong> — nível de QoS (0–7, conforme IEEE 802.1p), permite que switches priorizem tráfego sensível a atraso (voz, vídeo).<br>'
+          + '• <strong>CFI (1 bit)</strong> — Canonical Format Indicator; normalmente 0 em Ethernet; usado para interoperabilidade com Token Ring.<br>'
+          + '• <strong>VLAN Identifier / VID (12 bits)</strong> — identifica a VLAN (0–4095; 0 e 4095 reservados, totalizando 4094 VLANs configuráveis). A primeira bridge ciente adiciona a etiqueta; a última a remove — placas legadas jamais veem a tag.<br>'
+          + '⚠️ A tag eleva o tamanho máximo do quadro de <strong>1518 para 1522 bytes</strong>.' },
+      { name: 'Length/Type', size: '2 bytes', flex: 2, tag: false,
+        info: 'Tipo do protocolo transportado (≥ 0x600) ou comprimento dos dados (≤ 1500). Em quadros com tag 802.1Q, este campo já pertence ao payload original — a tag foi inserida <em>antes</em> dele pela bridge.' },
+      { name: 'Dados', size: '0–1500 bytes', flex: 10, tag: false,
+        info: 'Carga útil do quadro (payload). Nas VLANs, o conteúdo não é examinado pelas bridges — apenas o VID na tag e o endereço MAC de destino determinam o encaminhamento.' },
+      { name: 'Pad', size: '0–46 bytes', flex: 2, tag: false,
+        info: 'Preenchimento para garantir o comprimento mínimo de 64 bytes (do campo Destino ao Checksum). Necessário para que o CSMA/CD detecte colisões dentro de 2τ.' },
+      { name: 'Checksum (FCS)', size: '4 bytes', flex: 4, tag: false,
+        info: 'CRC de 32 bits calculado sobre o quadro completo (incluindo a tag 802.1Q, quando presente). Se o CRC não bater, o quadro é descartado silenciosamente.' }
+    ];
+    fields.forEach(f => {
+      const cell = document.createElement('button');
+      const accent = f.tag ? '#f0c060' : 'var(--accent)';
+      const bg = f.tag ? 'rgba(240,192,96,0.12)' : 'var(--surface-2)';
+      cell.style.cssText = 'flex:' + f.flex + ' 1 0;min-width:60px;padding:.6rem .3rem;border:1px solid ' + (f.tag ? '#f0c060' : 'var(--border)') + ';border-radius:5px;background:' + bg + ';color:var(--text);cursor:pointer;font-size:.78rem;text-align:center;margin-top:0;';
+      cell.innerHTML = '<strong>' + f.name + '</strong><br><span style="color:var(--muted);">' + f.size + '</span>';
+      cell.addEventListener('click', () => {
+        frame.querySelectorAll('button').forEach(b => b.style.borderColor = b === cell ? accent : (fields.find(x => x.name === b.querySelector('strong').textContent) || {}).tag ? '#f0c060' : 'var(--border)');
+        cell.style.borderColor = accent;
+        detail.innerHTML = '<strong style="color:' + accent + ';">' + f.name + '</strong> (' + f.size + ')<br>' + f.info;
       });
       frame.appendChild(cell);
     });
