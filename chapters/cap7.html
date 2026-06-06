@@ -81,6 +81,7 @@
           <tr><td>NS</td><td>Servidor de nomes da zona</td><td>Nome do servidor</td></tr>
           <tr><td>CNAME</td><td>Nome canônico (alias)</td><td>Nome de domínio</td></tr>
           <tr><td>PTR</td><td>Ponteiro (lookup reverso)</td><td>Alias para um endereço IP</td></tr>
+          <tr><td>SRV</td><td>Serviço (Service)</td><td>Host que provê um serviço (generaliza MX)</td></tr>
           <tr><td>SPF</td><td>Sender Policy Framework</td><td>Política de envio de e-mail</td></tr>
           <tr><td>TXT</td><td>Texto livre</td><td>String ASCII descritiva</td></tr>
         </tbody>
@@ -154,7 +155,7 @@
         <li><code>Content-Description:</code> — string legível descrevendo o conteúdo.</li>
         <li><code>Content-Id:</code> — identificador único do conteúdo.</li>
         <li><code>Content-Transfer-Encoding:</code> — como o corpo foi codificado para transmissão. Esquemas: <em>7bit</em> (ASCII padrão), <em>8bit</em>, <em>binary</em> (dados arbitrários), <strong>base64</strong> (grupos de 24 bits → quatro caracteres ASCII de 6 bits; expande tamanho em ~33%), <strong>quoted-printable</strong> (texto quase-ASCII: apenas os caracteres acima de 127 são codificados como <code>=XX</code> em hex).</li>
-        <li><code>Content-Type:</code> — tipo e subtipo do conteúdo. Os tipos principais: <em>text</em> (plain, html, xml), <em>image</em> (gif, jpeg, tiff), <em>audio</em> (basic, mpeg, mp4), <em>video</em> (mpeg, mp4), <em>application</em> (octet-stream, pdf, javascript, zip), <em>message</em> (http, rfc822), <em>multipart</em> (mixed, alternative, parallel, digest). O tipo <em>multipart/alternative</em> permite enviar a mesma mensagem em múltiplos formatos (HTML e texto puro) — o UA escolhe o melhor; <em>multipart/mixed</em> é usado para anexos.</li>
+        <li><code>Content-Type:</code> — tipo e subtipo do conteúdo. Os tipos principais: <em>text</em> (plain, html, xml), <em>image</em> (gif, jpeg, tiff), <em>audio</em> (basic, mpeg, mp4), <em>video</em> (mpeg, mp4), <em>application</em> (octet-stream, pdf, javascript, zip), <em>message</em> (http, rfc822), <em>model</em> (dados 3D: vrml, mesh), <em>multipart</em> (mixed, alternative, parallel, digest). O tipo <em>multipart/alternative</em> permite enviar a mesma mensagem em múltiplos formatos (HTML e texto puro) — o UA escolhe o melhor; <em>multipart/mixed</em> é usado para anexos.</li>
       </ul>
       <p>O <code>Content-Type</code> teve impacto muito além do e-mail: a Web inteira o usa para que o navegador saiba como apresentar cada recurso baixado.</p>
 
@@ -191,7 +192,7 @@ S: 221 ee.uwa.edu.au closing connection</code></pre>
 
       <h3>7.3.1 Visão Geral da Arquitetura</h3>
       <p>Do ponto de vista do usuário, a Web é uma vasta coleção de conteúdo na forma de <strong>páginas Web</strong>. Cada página pode conter links para outras páginas em qualquer lugar do mundo — o conceito de <strong>hipertexto</strong>, proposto por Vannevar Bush em 1945. Páginas são acessadas por um <strong>navegador (browser)</strong>, programa que faz requisições HTTP ao servidor, interpreta o conteúdo e exibe a página.</p>
-      <p><strong>URLs (Uniform Resource Locators)</strong> identificam páginas de forma global. Uma URL tem três partes: <em>protocolo</em> (esquema), <em>nome DNS do host</em>, e <em>caminho</em> do arquivo. Exemplo: <code>http://www.cs.washington.edu/index.html</code>. Quando o usuário clica num link, o navegador: (1) resolve a URL; (2) pede ao DNS o IP; (3) abre conexão TCP na porta 80; (4) envia requisição HTTP; (5) recebe resposta; (6) busca URLs embutidas (imagens, scripts); (7) exibe a página; (8) libera as conexões. URLs foram generalizadas para <strong>URIs (Uniform Resource Identifiers)</strong>; aquelas que especificam apenas o nome (sem localização) são <strong>URNs (Uniform Resource Names)</strong>.</p>
+      <p><strong>URLs (Uniform Resource Locators)</strong> identificam páginas de forma global. Uma URL tem três partes: <em>protocolo</em> (esquema), <em>nome DNS do host</em>, e <em>caminho</em> do arquivo. Exemplo: <code>http://www.cs.washington.edu/index.html</code>. Quando o usuário clica num link, o navegador: (1) resolve a URL; (2) pede ao DNS o IP; (3) abre conexão TCP na porta 80 (ou <strong>443 para HTTPS</strong>, hoje o caso usual); (4) envia requisição HTTP; (5) recebe resposta; (6) busca URLs embutidas (imagens, scripts); (7) exibe a página; (8) libera as conexões. URLs foram generalizadas para <strong>URIs (Uniform Resource Identifiers)</strong>; aquelas que especificam apenas o nome (sem localização) são <strong>URNs (Uniform Resource Names)</strong>.</p>
       <p>Do lado do servidor, um Web server moderno é <strong>multithreaded</strong>: um módulo de front-end aceita conexões e distribui para módulos de processamento. Para cada requisição, o servidor: resolve o nome da página, verifica controle de acesso, checa o cache, busca/executa o programa que gera a página, determina o MIME type, retorna a resposta e registra no log. Um <strong>cache em memória</strong> dos arquivos mais recentes elimina acessos a disco para conteúdo popular.</p>
 
       <h3>7.3.2 Cookies</h3>
@@ -288,7 +289,7 @@ S: 221 ee.uwa.edu.au closing connection</code></pre>
       <h3>7.4.4 Streaming ao Vivo e VoIP</h3>
       <p>Rádio e TV ao vivo na Internet enfrentam latência mais crítica. Em transmissões ao vivo, o atraso tolerável é maior (alguns segundos são aceitáveis), diferente de conferências interativas onde >150 ms já prejudica a conversa.</p>
       <p><strong>VoIP (Voice over IP)</strong> e videoconferência são o caso mais difícil: latência de ponta a ponta deve ficar abaixo de ~150 ms para conversação natural. Isso levou ao desenvolvimento do <strong>RTP (Real-time Transport Protocol)</strong>, definido na RFC 3550. O RTP roda sobre UDP e adiciona: número de sequência (para detectar perda e reordenar), timestamp (para sincronizar áudio e vídeo e mascarar jitter no playout), SSRC (identificador da fonte). O <strong>RTCP (RTP Control Protocol)</strong> carrega estatísticas de QoS. O <strong>RTSP (Real-Time Streaming Protocol)</strong>, RFC 2326, é o "controle remoto" — permite pause, play, seek em fluxos armazenados, similar ao HTTP mas orientado a mídia.</p>
-      <p>Para mascarar jitter no playout, o receptor mantém um <em>playout buffer</em> adaptativo: se os pacotes chegam com atraso variável, reproduz-se a amostra na hora certa usando amostras do buffer, ou interpola-se a lacuna se o pacote chegar tarde demais. A <strong>supressão de silêncio</strong> (silence suppression) não transmite pacotes durante pausas na fala, reduzindo largura de banda em ~50%.</p>
+      <p>Para mascarar jitter no playout, o receptor mantém um <em>playout buffer</em> adaptativo: se os pacotes chegam com atraso variável, reproduz-se a amostra na hora certa usando amostras do buffer, ou interpola-se a lacuna se o pacote chegar tarde demais. Há um trade-off inerente no tamanho do buffer: um buffer maior absorve mais jitter, mas aumenta a latência de ponta a ponta — indesejável em conversas interativas. Para recuperação de perdas sem retransmissão, usam-se técnicas como <strong>FEC (Forward Error Correction)</strong> — que inclui redundância nos pacotes enviados — e <strong>interleaving</strong>, que intercala amostras de diferentes instantes de tempo para que a perda de um pacote afete apenas amostras dispersas, em vez de um trecho contíguo de áudio. A <strong>supressão de silêncio</strong> (silence suppression) não transmite pacotes durante pausas na fala, reduzindo largura de banda em ~50%.</p>
 
       <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §7.4 (pp. 697–733)</p>
     </section>
@@ -309,6 +310,7 @@ S: 221 ee.uwa.edu.au closing connection</code></pre>
       <p>CDNs invertem o modelo de caching: em vez de clientes procurarem caches, o <em>provedor</em> distribui cópias do conteúdo para nós em todo o mundo e direciona cada cliente para o nó mais próximo. A técnica padrão para isso é o <strong>redirecionamento DNS</strong>: o servidor DNS da CDN, ao responder a uma consulta, verifica o IP do cliente (ou do seu resolver) e retorna o IP do nó da CDN mais próximo geograficamente e com menor carga. O cliente então busca o conteúdo diretamente desse nó.</p>
       <p>Benefícios: (1) escalabilidade — a árvore de distribuição CDN→nós locais→clientes é eficiente mesmo com bilhões de clientes; (2) latência menor — TCP slow-start rampa mais rápido para RTTs menores, e o caminho de rede é mais curto; (3) carga distribuída — o servidor de origem não precisa responder cada requisição. O mecanismo do Akamai, pioneiro em 1998, usa dois níveis de redirecionamento DNS: um mapeamento geográfico e um segundo para balancear carga dentro do datacenter local, com TTLs curtos para permitir failover rápido.</p>
       <p>Na prática, o dono do site (ex: <em>fluffyvideo.com</em>) modifica suas páginas para que os links de conteúdo pesado (vídeos, imagens) apontem para <em>www.cdn.com/fluffyvideo/…</em>; o servidor de origem serve apenas a página HTML principal. A CDN serve o bulk dos bytes.</p>
+      <p>As CDNs também absorvem <strong>flash crowds</strong> — surtos súbitos e inesperados de demanda que destroçariam um servidor único. Um exemplo clássico: durante a apuração da eleição presidencial americana Bush×Gore de 2000, o site da Secretaria de Estado da Flórida experimentou um pico massivo de tráfego em questão de minutos. Com a CDN, as requisições são distribuídas entre centenas de nós geográficos, e nenhum ponto individual fica sobrecarregado.</p>
 
       <!-- Widget: CDN vs servidor de origem -->
       <div class="widget" id="cdnWidget">
@@ -329,11 +331,11 @@ S: 221 ee.uwa.edu.au closing connection</code></pre>
       <p>Em redes P2P, não há infraestrutura central: cada computador age como cliente e servidor. O sistema se auto-escala: quanto mais usuários quiserem um arquivo, mais cópias estarão disponíveis. Napster (1999) foi a primeira grande rede P2P, mas usava índice centralizado — o que permitiu que a Justiça derrubasse o serviço em 2001. Sistemas como Gnutella usaram busca distribuída por flooding. Hoje, <strong>BitTorrent</strong> é o protocolo P2P dominante.</p>
       <p><strong>Como o BitTorrent funciona:</strong></p>
       <ol>
-        <li>O distribuidor cria um arquivo <strong>.torrent</strong> (descritor) contendo metadados: hash SHA1 de cada <em>peça</em> do arquivo (tipicamente 256 KB), e o endereço do <strong>tracker</strong>.</li>
+        <li>O distribuidor cria um arquivo <strong>.torrent</strong> (descritor) contendo metadados: hash SHA1 (160 bits) de cada <em>peça</em> do arquivo (tipicamente de <strong>64 KB a 512 KB</strong>), e o endereço do <strong>tracker</strong>.</li>
         <li>O tracker é um servidor que mantém a lista de peers que têm partes do arquivo. Não transmite o conteúdo — apenas faz o serviço de encontro (<em>rendezvous</em>).</li>
         <li>Um novo usuário (<em>leecher</em>) baixa o .torrent, contata o tracker e obtém uma lista de peers. Conecta-se a vários peers e começa a trocar peças.</li>
         <li><strong>Política rarest-first:</strong> o cliente prioriza baixar as peças mais raras primeiro, melhorando a disponibilidade global das peças.</li>
-        <li><strong>Tit-for-tat:</strong> cada peer prioriza enviar dados a quem lhe enviou mais recentemente. Peers que só baixam sem enviar (<em>free-riders</em>) são <em>choked</em> — têm sua conexão suspensa. Um slot de <em>optimistic unchoking</em> abre periodicamente para novos peers, permitindo que recém-chegados comecem a baixar.</li>
+        <li><strong>Tit-for-tat:</strong> cada peer prioriza enviar dados a quem lhe envia às <strong>maiores taxas de upload</strong> (ou seja, recompensa quem fornece as maiores taxas de download a ele). Peers que só baixam sem enviar (<em>free-riders</em>) são <em>choked</em> — têm sua conexão suspensa. Um slot de <em>optimistic unchoking</em> abre periodicamente para novos peers, permitindo que recém-chegados comecem a baixar. Vale notar que o mecanismo dificulta — mas não impede totalmente — o <em>gaming</em> do sistema (cf. Piatek et al., 2007).</li>
         <li>Quando um peer baixa tudo e vira <em>seeder</em>, tipicamente não recebe mais nada em troca — a motivação para continuar é altruísta ou reputacional.</li>
       </ol>
       <p>O mecanismo tit-for-tat é um exemplo de <strong>jogo iterado</strong> na teoria dos jogos: cooperar é o equilíbrio estável quando as interações se repetem. DHTs (<em>Distributed Hash Tables</em>), como Kademlia, são usadas em clientes modernos para funcionar sem tracker central, mapeando hashes de infohash para peers via roteamento XOR.</p>
@@ -456,6 +458,29 @@ S: 221 ee.uwa.edu.au closing connection</code></pre>
         </ul>
         <div class="explanation"><code>multipart/mixed</code> combina múltiplas partes independentes (texto + anexo) num mesmo envelope MIME, cada parte com seu próprio Content-Type. <code>multipart/alternative</code> seria usado para a mesma mensagem em HTML e texto puro. <code>application/octet-stream</code> é o tipo genérico para dados binários.</div>
       </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">11. Num diálogo SMTP, qual comando o cliente usa para informar o(s) destinatário(s) da mensagem, um endereço por comando?</p>
+        <ul class="options">
+          <li><button>MAIL FROM</button></li>
+          <li><button data-correct>RCPT TO</button></li>
+          <li><button>DATA</button></li>
+          <li><button>HELO</button></li>
+        </ul>
+        <div class="explanation"><code>RCPT TO: &lt;destinatario@dominio.com&gt;</code> especifica cada destinatário; pode ser repetido para múltiplos endereços. <code>MAIL FROM</code> declara o remetente. <code>DATA</code> inicia a transferência do corpo da mensagem (encerrado com uma linha contendo apenas &quot;.&quot;). <code>HELO</code> (ou <code>EHLO</code> no ESMTP) apresenta o cliente ao servidor no início da sessão.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">12. Em MIME, quando se deve usar <code>quoted-printable</code> e quando se deve usar <code>base64</code> como Content-Transfer-Encoding? Justifique com base no tamanho gerado.</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">
+          <strong>Quoted-printable</strong> é indicado para texto <em>quase-ASCII</em> (ex.: mensagens em português com acentos): apenas os caracteres acima de 127 são codificados como <code>=XX</code> em hexadecimal, mantendo o restante legível e compacto. O overhead é mínimo quando poucos caracteres precisam de escape.
+          <br><br>
+          <strong>Base64</strong> é indicado para dados binários (imagens, áudio, executáveis): converte grupos de 3 bytes em 4 caracteres ASCII de 6 bits cada. O resultado tem tamanho ~33% maior que o original — ineficiente para texto, mas necessário quando o conteúdo não é texto e pode conter qualquer byte (incluindo bytes de controle que corrompem o envelope de e-mail).
+          <br><br>
+          <strong>Regra prática:</strong> texto com acentos → <code>quoted-printable</code>; qualquer binário → <code>base64</code>.
+        </div>
+      </div>
     </section>
 
     <section class="bibliography">
@@ -483,8 +508,8 @@ S: 221 ee.uwa.edu.au closing connection</code></pre>
       'Usuário digita <em>www.exemplo.com.br</em> no navegador. O sistema operacional chama o resolver.',
       'Resolver verifica o cache local — sem resultado. Enviando consulta ao servidor de nomes configurado…',
       'Servidor raiz não conhece <em>www.exemplo.com.br</em>, mas retorna o endereço dos servidores do TLD <strong>.br</strong>.',
-      'Servidor do TLD .br retorna o endereço dos servidores autoritativos de <strong>exemplo.com.br</strong>.',
-      'Servidor com.br delega para o NS autoritativo de <strong>exemplo.com.br</strong>.',
+      'Servidor do TLD .br retorna o endereço dos servidores do domínio <strong>com.br</strong> (nível intermediário).',
+      'Servidor com.br retorna o endereço dos servidores autoritativos de <strong>exemplo.com.br</strong>.',
       'Servidor autoritativo retorna o registro A: <strong>203.0.113.42</strong> (TTL=300s). Resolver cacheia.',
       'Navegador recebe o IP e abre conexão TCP à porta 80 (ou 443). Resolução completa em ~50 ms.'
     ];
@@ -678,7 +703,7 @@ S: 221 ee.uwa.edu.au closing connection</code></pre>
         ctx.fillText('CDN distribui conteúdo para nós regionais', canvas.width/2, canvas.height - 8);
       }
       clients.forEach(c => drawNode(c, c.color, R));
-      drawNode(origin, mode==='origin' ? '#4fb3a9' : 'rgba(79,179,169,0.45)', R*1.3);
+      // origem já desenhada acima em cada branch (mode==='origin' linha ~663; CDN omite para manter o foco nos nós regionais)
 
       // update table
       tbody.innerHTML = clients.map((c,i) => {
