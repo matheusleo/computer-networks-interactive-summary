@@ -101,6 +101,7 @@
         <p>Topologia em linha A—B—C com métrica em saltos. Inicialmente todos os enlaces estão de pé. Clique em "Quebrar enlace A—B" e depois em "Próxima troca" para ver B e C subirem as distâncias para A indefinidamente. Ligue o <em>split horizon</em> e reinicie para ver a má notícia ser contida.</p>
         <label><input type="checkbox" id="dv-sh"> Split horizon (poisoned reverse)</label>
         <table id="dv-table"></table>
+        <p style="font-size:.85rem;color:var(--muted);margin:.25rem 0 .5rem">Trocas realizadas: <strong id="dv-exchange-count">0</strong></p>
         <button id="dv-break">Quebrar enlace A—B</button>
         <button id="dv-step">Próxima troca</button>
         <button id="dv-reset">Reiniciar</button>
@@ -117,8 +118,12 @@
       <h3>5.2.7 Roteamento por difusão (broadcast)</h3>
       <p>Quando um host quer enviar a todos os outros (boletim meteorológico, cotações, rádio), usa-se <strong>broadcast</strong>. Métodos: (1) enviar um pacote distinto a cada destino — simples, mas lento e exige conhecer todos os destinos; (2) <strong>roteamento multidestinatário</strong>, em que cada pacote leva uma lista de destinos e os roteadores particionam o conjunto pelas linhas de saída; (3) <strong>inundação</strong>, que sempre acha o caminho mais curto; (4) <strong>reverse path forwarding</strong> (encaminhamento por caminho reverso), em que o roteador só reenvia o pacote se ele chegou pela linha normalmente usada <em>para alcançar a origem</em> — heurística eficiente e simples; e (5) usar uma <strong>spanning tree</strong> (árvore de cobertura) explícita, que gera o número mínimo de pacotes, mas exige que cada roteador conheça a árvore.</p>
 
+      <p>Vale comparar os dois métodos principais. O <strong>reverse path forwarding</strong> é eficiente e simples porque não exige números de sequência nem lista de destinos: o roteador simplesmente verifica se o pacote chegou pela interface que ele normalmente usaria <em>para alcançar a origem</em> — se sim, reenvia por todas as demais interfaces; se não, descarta (cópia duplicada). Essa verificação local evita laços sem coordenação global. A <strong>spanning tree</strong> (árvore de cobertura) vai mais longe: ao usar a sink tree ótima de cada fonte, cada pacote é encaminhado exatamente pelo número mínimo de cópias — no exemplo do livro, 14 pacotes via sink tree contra 24 por RPF. O custo é que cada roteador precisa conhecer a árvore, o que requer estado global disponível com roteamento de estado de enlace, mas não com vetor de distância.</p>
+
       <h3>5.2.8 Roteamento multicast</h3>
       <p>Aplicações como jogos multiplayer ou vídeo ao vivo enviam a grupos bem definidos, grandes demais para unicast individual mas pequenos demais para justificar broadcast. O <strong>multicast</strong> entrega a esses grupos usando spanning trees podadas. Em grupos densos, parte-se de uma árvore de broadcast e <strong>podam-se</strong> os enlaces que não levam a membros (ex.: <strong>MOSPF</strong> com estado de enlace; <strong>DVMRP</strong> com vetor de distância e mensagens PRUNE recursivas). Em grupos esparsos, usam-se <strong>árvores baseadas em núcleo</strong> (core-based trees), em que todos concordam num nó raiz (o <em>core</em> ou ponto de encontro) e enviam ao grupo passando pela raiz — base de protocolos como o <strong>PIM</strong> (Protocol Independent Multicast). Árvores compartilhadas economizam armazenamento (uma árvore por grupo, não <em>m</em>), à custa de caminhos nem sempre ótimos.</p>
+
+      <p>A diferença entre grupos <strong>densos</strong> e <strong>esparsos</strong> define a estratégia de construção das árvores. Em grupos densos (membros espalhados por grande parte da rede), parte-se de uma árvore de broadcast e <strong>podam-se</strong> os enlaces que não levam a nenhum membro: o protocolo envia uma mensagem PRUNE de volta pelos enlaces sem interesse, eliminando tráfego desnecessário. O custo é armazenar até <em>mn</em> árvores distintas — uma por par (origem, grupo) —, o que fica caro quando há muitos grupos com poucos membros cada. Em grupos esparsos, a abordagem mais econômica são as <strong>árvores baseadas em núcleo</strong> (<em>core-based trees</em>): todos os roteadores concordam num nó raiz (o <em>core</em> ou ponto de encontro), mantendo apenas <em>uma</em> árvore compartilhada por grupo. Para enviar ao grupo, a origem envia ao core, que distribui pela árvore. A economia de armazenamento é real, mas o caminho pode não ser ótimo — os pacotes fazem um desvio pelo core mesmo quando origem e destino são vizinhos. O PIM Sparse Mode implementa essa lógica, com a opção de migrar para uma árvore de caminho mais curto após os primeiros pacotes.</p>
 
       <h3>5.2.9 Roteamento anycast</h3>
       <p>Além de unicast (um destino), broadcast (todos) e multicast (um grupo), há o <strong>anycast</strong>: o pacote é entregue ao membro <em>mais próximo</em> de um grupo. É útil quando importa obter a informação certa, não qual nó a fornece (ex.: DNS na Internet). Não são necessários algoritmos novos: basta dar a todos os membros do grupo o mesmo endereço; o vetor de distância e o estado de enlace produzem naturalmente rotas para a instância mais próxima, pois o protocolo trata todas as instâncias como se fossem o mesmo nó.</p>
@@ -178,6 +183,21 @@
       <h3>5.4.6 Serviços diferenciados (DiffServ)</h3>
       <p>Os <strong>serviços diferenciados</strong> (RFCs 2474, 2475) são <strong>baseados em classes</strong>, não em fluxos: implementam-se localmente em cada roteador, sem setup prévio nem estado por fluxo, e por isso escalam bem. Um domínio administrativo define classes de serviço com regras de encaminhamento por salto (<em>per-hop behaviors</em>); pacotes entram marcados no campo <em>Differentiated Services</em> do cabeçalho IP. O <strong>expedited forwarding</strong> (RFC 3246) define duas classes — regular e expressa — e a fila expressa tem prioridade, fazendo os pacotes expressos verem uma rede vazia (ideal para VoIP). O <strong>assured forwarding</strong> (RFC 2597) define quatro classes de prioridade (ouro, prata, bronze...) e três classes de descarte (baixa, média, alta), num total de 12 classes, usando token buckets para classificar o descarte e WFQ + RED nos roteadores.</p>
 
+      <div class="widget" id="token-bucket-widget">
+        <h4>Visualização do token bucket</h4>
+        <p style="font-size:.9rem;color:var(--muted);margin-bottom:.5rem;">Ajuste os parâmetros e veja a duração da rajada máxima <em>S = B / (M − R)</em>.</p>
+        <label for="tb-B">Capacidade do balde <em>B</em> (Mb): <strong id="tb-B-val">6</strong></label>
+        <input type="range" id="tb-B" min="1" max="20" value="6" style="width:100%">
+        <label for="tb-R">Taxa de fichas <em>R</em> (Mb/s): <strong id="tb-R-val">2</strong></label>
+        <input type="range" id="tb-R" min="1" max="19" value="2" style="width:100%">
+        <label for="tb-M">Taxa de pico <em>M</em> (Mb/s): <strong id="tb-M-val">8</strong></label>
+        <input type="range" id="tb-M" min="2" max="20" value="8" style="width:100%">
+        <div style="margin:.75rem 0;background:var(--surface-2);border-radius:6px;height:24px;overflow:hidden;border:1px solid var(--border);">
+          <div id="tb-bar" style="height:100%;background:var(--accent);transition:width .3s;width:30%"></div>
+        </div>
+        <output id="tb-out" style="display:block;font-size:1.05rem;"></output>
+      </div>
+
       <div class="widget" data-quiz id="tb-quiz">
         <p class="question">Cálculo de rajada (token bucket): com capacidade <em>B</em> = 6 Mb, taxa de fichas <em>R</em> = 2 Mb/s e taxa de pico <em>M</em> = 8 Mb/s, qual a duração da rajada máxima <em>S</em> = <em>B</em>/(<em>M</em>−<em>R</em>)?</p>
         <ul class="options">
@@ -221,10 +241,21 @@
       <h3>5.6.1 O protocolo IPv4</h3>
       <p>Um datagrama IPv4 tem um cabeçalho (parte fixa de 20 bytes mais opções de tamanho variável) e um corpo. Campos principais: <em>Version</em> (4); <em>IHL</em> (comprimento do cabeçalho em palavras de 32 bits); <em>Differentiated services</em> (antigo <em>Type of Service</em>; os 6 bits superiores marcam a classe de serviço — expedited/assured — e os 2 inferiores carregam ECN); <em>Total length</em> (cabeçalho + dados, máx. 65.535 bytes); <em>Identification</em> (identifica a que pacote um fragmento pertence); os bits <em>DF</em> (Don't Fragment, usado na descoberta do MTU do caminho) e <em>MF</em> (More Fragments); <em>Fragment offset</em> (posição do fragmento, em múltiplos de 8 bytes); <em>Time to live</em> (TtL — contador de saltos que limita a vida do pacote, evitando que ele circule para sempre); <em>Protocol</em> (qual protocolo de transporte — TCP, UDP...); <em>Header checksum</em> (recalculado a cada salto, pois o TtL muda); e os endereços de origem e destino (32 bits cada). O campo <em>Options</em> (segurança, roteamento de origem estrito/frouxo, record route, timestamp) caiu em desuso.</p>
 
+      <p>A estrutura do cabeçalho segue palavras de 32 bits. A primeira palavra contém Version (4 bits), IHL (4 bits), Differentiated services (8 bits) e Total length (16 bits). A segunda traz Identification (16 bits), os flags DF/MF (3 bits) e Fragment offset (13 bits) — os três campos usados em conjunto na remontagem: Identification agrupa fragmentos do mesmo datagrama original, MF indica que ainda há fragmentos, e Fragment offset indica onde o fragmento se encaixa (em múltiplos de 8 bytes). A terceira palavra tem TtL (8 bits), Protocol (8 bits) e Header checksum (16 bits). Por último, os endereços de origem e destino ocupam uma palavra de 32 bits cada. O <strong>Header checksum</strong> precisa ser <em>recalculado a cada salto</em> porque o campo TtL é decrementado pelo roteador — e o checksum é calculado sobre o cabeçalho inteiro, incluindo o TtL.</p>
+
+      <div class="widget" id="ipv4-header-widget">
+        <h4>Explorador do cabeçalho IPv4</h4>
+        <p style="font-size:.9rem;color:var(--muted);margin-bottom:.75rem;">Clique em cada campo para ver seu tamanho e função.</p>
+        <div id="ipv4-frame" style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:.75rem;"></div>
+        <p id="ipv4-msg" style="min-height:3.5em;font-size:.9rem;color:var(--text);margin:0;">Selecione um campo acima.</p>
+      </div>
+
       <h3>5.6.2 Endereços IP, sub-redes, CIDR e NAT</h3>
       <p>Cada host e roteador na Internet tem um endereço IP de 32 bits, que na verdade identifica uma <strong>interface de rede</strong>, não a máquina (um roteador tem várias). Os endereços são <strong>hierárquicos</strong>: a parte de rede (alta) é comum a todos os hosts de uma rede; a parte de host (baixa) varia. Uma rede corresponde a um bloco contíguo de endereços, o <strong>prefixo</strong>, escrito em notação decimal com pontos seguido de uma barra com o comprimento da parte de rede (ex.: 128.208.0.0/24). O comprimento do prefixo equivale a uma <strong>máscara de sub-rede</strong> de 1s (255.255.255.0), que combinada por AND com o endereço extrai a parte de rede. Roteadores encaminham com base apenas no prefixo, mantendo as tabelas pequenas.</p>
       <p><strong>Sub-redes (subnetting):</strong> os números de rede são geridos pela <strong>ICANN</strong>, que delega blocos a autoridades regionais e ISPs. Uma organização pode dividir seu bloco em várias redes internas — <strong>sub-redes</strong> — que parecem uma só rede para o mundo externo. O roteador principal usa máscaras de sub-rede para decidir a qual sub-rede entregar cada pacote, e as divisões podem ser alteradas sem contatar a ICANN.</p>
       <p><strong>CIDR (Classless InterDomain Routing):</strong> mesmo com alocação eficiente, persiste a explosão de tabelas de roteamento. Roteadores no núcleo (a <em>default-free zone</em>) precisam saber a rota para toda rede. O CIDR (RFC 4632) combina múltiplos prefixos pequenos contíguos num único prefixo maior — <strong>agregação de rotas</strong> (o prefixo resultante é um <em>supernet</em>). Permite ainda prefixos sobrepostos, com a regra do <strong>prefixo mais longo</strong> (longest matching prefix): o pacote segue a rota mais específica que casa com seu endereço. Antes de 1993 usava-se o <strong>endereçamento por classes</strong> (classful): classe A (/8), B (/16), C (/24), D (multicast) e E (reservada). O "problema dos três ursos" — classe B grande demais, classe C pequena demais — desperdiçava endereços e motivou subnetting e CIDR. Endereços especiais: 0.0.0.0 (este host), 255.255.255.255 (broadcast local) e 127.x.y.z (loopback).</p>
+      <p>A regra do <strong>prefixo mais longo</strong> resolve sobreposições de forma determinística: quando o endereço de destino casa com mais de um prefixo na tabela, o roteador escolhe o mais específico (aquele com o maior valor de /x). Por exemplo, suponha que a tabela contenha as entradas 192.24.0.0/18 (rota geral para um bloco grande) e 192.24.12.0/22 (rota mais específica para uma sub-rede menor dentro desse bloco). Um pacote destinado a 192.24.12.5 casa com ambas, mas 192.24.12.0/22 tem prefixo mais longo (22 > 18) e portanto vence — o pacote é encaminhado pela rota mais específica. Isso permite que ISPs anunciem agregados para o mundo, enquanto internamente mantêm entradas mais específicas para roteamento preciso.</p>
+
       <p><strong>NAT (Network Address Translation):</strong> como endereços IPv4 são escassos (RFC 3022), o NAT permite que toda uma rede interna compartilhe um único (ou poucos) endereço(s) público(s). Internamente usam-se faixas privadas reservadas — 10.0.0.0/8, 172.16.0.0/12 e 192.168.0.0/16 — que nunca aparecem na Internet. Ao sair, a <strong>NAT box</strong> (frequentemente combinada com firewall ou no roteador ADSL) substitui o endereço interno pelo público. Para mapear as respostas de volta, o NAT explora a porta TCP/UDP de origem (16 bits): ele reescreve a porta de origem por um índice numa tabela de tradução de até 65.536 entradas, que guarda o endereço e a porta internos originais. Críticas dos puristas: o NAT viola o modelo de que cada endereço IP identifica uma máquina única no mundo; quebra a conectividade fim a fim (conexões de entrada não solicitadas falham — daí técnicas de <em>NAT traversal</em>); e transforma a Internet, não orientada a conexão, numa rede quase orientada a conexão, já que a NAT box mantém estado por conexão.</p>
 
       <div class="widget" id="cidr-widget">
@@ -236,6 +267,18 @@
         <button id="cidr-calc">Calcular</button>
         <table id="cidr-out"></table>
         <p class="result" id="cidr-msg"></p>
+        <hr style="border-color:var(--border);margin:1rem 0">
+        <h5 style="margin-bottom:.5rem">Prefixo mais longo (longest prefix match)</h5>
+        <p style="font-size:.85rem;color:var(--muted);margin-bottom:.5rem;">Informe um endereço de destino e uma lista de prefixos CIDR (um por linha ou separados por vírgula). O roteador escolhe o prefixo mais específico que casa.</p>
+        <label for="cidr-lpm-dest">Endereço de destino</label>
+        <input type="text" id="cidr-lpm-dest" value="192.24.12.5" style="width:60%;padding:.4rem;background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:6px">
+        <label for="cidr-lpm-prefixes">Prefixos candidatos (ex.: 192.24.0.0/18, 192.24.12.0/22)</label>
+        <textarea id="cidr-lpm-prefixes" rows="3" style="width:100%;padding:.4rem;background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:6px;resize:vertical">192.24.0.0/18
+192.24.12.0/22
+0.0.0.0/0</textarea>
+        <button id="cidr-lpm-btn">Encontrar rota vencedora</button>
+        <table id="cidr-lpm-out" style="margin-top:.5rem"></table>
+        <p class="result" id="cidr-lpm-msg"></p>
       </div>
 
       <div class="widget" id="nat-widget">
@@ -383,6 +426,12 @@
         <button class="reveal-btn">Mostrar resposta</button>
         <div class="answer">Sem split horizon: ao cair A—B, B perde a rota direta para A, mas C ainda anuncia "alcanço A em 2 saltos" (rota que, na verdade, passava por B). B então acredita alcançar A via C em 3 saltos; na troca seguinte C, vendo B em 3, atualiza para 4 via B; e assim sucessivamente, subindo de um em um até o teto "infinito". Com <strong>split horizon (poisoned reverse)</strong>: C não anuncia a B a rota cujo próximo salto é o próprio B (anuncia ∞ nesse sentido); assim B não é enganado, e tanto B quanto C convergem rapidamente para ∞ — a má notícia é contida sem o loop. (Heurística eficaz neste caso de 3 nós, mas não resolve todos os casos em topologias maiores.)</div>
       </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">11. (Dissertativa) Por que o IntServ (serviços integrados) não escalou na Internet, e como o DiffServ (serviços diferenciados) resolve esse problema?</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">O IntServ mantém estado por fluxo em cada roteador: cada sessão de vídeo, VoIP ou multimídia requer uma entrada na tabela e uma reserva de banda via RSVP. Com milhões de fluxos simultâneos na Internet, os roteadores do núcleo teriam que guardar estados imensos e processar mensagens de reserva para cada fluxo — inviável à escala da Internet. O DiffServ resolve isso eliminando o estado por fluxo: pacotes entram na rede marcados com uma classe de serviço no campo <em>Differentiated Services</em> do cabeçalho IP, e cada roteador encaminha com base apenas nessa marca (<em>per-hop behavior</em>), sem conhecer nada sobre fluxos individuais. A classificação e o policiamento ficam na borda (edge) da rede; o núcleo só precisa diferenciar poucas classes. O expedited forwarding (fila expressa com prioridade) serve para VoIP; o assured forwarding (quatro classes × três níveis de descarte) serve para dados com SLA diferenciado. Resultado: escala bem, mas oferece garantias apenas relativas (não absolutas como o IntServ).</div>
+      </div>
     </section>
 
     <section class="bibliography">
@@ -485,23 +534,29 @@
     if (!tbl) return;
     const msg = document.getElementById('dv-msg');
     const shBox = document.getElementById('dv-sh');
+    const exchangeCount = document.getElementById('dv-exchange-count');
     const INF = 16; // "infinito" prático
     // distâncias até A vistas por B e por C; via = vizinho usado
-    let bDist, bVia, cDist, broken, exchange;
+    let bDist, bVia, cDist, cVia, broken, exchange;
+    let prevB, prevC; // para destacar células que mudaram
     function reset(){
       bDist=1; bVia='A'; cDist=2; cVia='B'; broken=false; exchange=0;
+      prevB=null; prevC=null;
       msg.textContent='Rede estável: B alcança A em 1 salto (direto); C em 2 saltos (via B).';
-      render();
+      if (exchangeCount) exchangeCount.textContent='0';
+      render([]);
     }
-    let cVia;
     function brk(){
       if (broken) return;
       broken=true; bDist=INF; bVia='–'; exchange=0;
+      prevB=null; prevC=null;
       msg.textContent='Enlace A—B quebrado: B perde a rota direta para A. Próximas trocas mostram a contagem.';
-      render();
+      if (exchangeCount) exchangeCount.textContent='0';
+      render(['B']);
     }
     function step(){
       if (!broken){ msg.textContent='Quebre o enlace A—B primeiro.'; return; }
+      const oldB=bDist, oldC=cDist;
       exchange++;
       const sh = shBox.checked;
       // C anuncia a B sua distância para A. Com split horizon, C não anuncia a B a rota cujo próximo salto é B.
@@ -515,6 +570,10 @@
       const newC = Math.min(INF, bAdvToC + 1);
       const newCvia = newC<INF ? 'B' : '–';
       bDist=newB; bVia=newBvia; cDist=newC; cVia=newCvia;
+      if (exchangeCount) exchangeCount.textContent=exchange;
+      const changed=[];
+      if (newB!==oldB) changed.push('B');
+      if (newC!==oldC) changed.push('C');
       if (sh && bDist>=INF && cDist>=INF){
         msg.textContent='Troca '+exchange+': com split horizon, ambos chegam a ∞ — a má notícia foi contida (sem loop).';
       } else if (bDist>=INF && cDist>=INF){
@@ -522,13 +581,15 @@
       } else {
         msg.textContent='Troca '+exchange+': B e C incrementam mutuamente as distâncias para A (loop de má notícia).';
       }
-      render();
+      render(changed);
     }
-    function render(){
+    function render(changed){
+      // changed: lista de roteadores cujas distâncias mudaram nesta troca
+      function rowStyle(r){ return changed.indexOf(r)>=0 ? ' style="color:var(--wrong);font-weight:700"' : ''; }
       tbl.innerHTML='<tr><th>Roteador</th><th>Distância até A</th><th>Próximo salto</th></tr>'+
         '<tr><td>A</td><td>0</td><td>—</td></tr>'+
-        '<tr><td>B</td><td>'+(bDist>=INF?'∞':bDist)+'</td><td>'+bVia+'</td></tr>'+
-        '<tr><td>C</td><td>'+(cDist>=INF?'∞':cDist)+'</td><td>'+cVia+'</td></tr>';
+        '<tr'+rowStyle('B')+'><td>B</td><td>'+(bDist>=INF?'∞':bDist)+'</td><td>'+bVia+'</td></tr>'+
+        '<tr'+rowStyle('C')+'><td>C</td><td>'+(cDist>=INF?'∞':cDist)+'</td><td>'+cVia+'</td></tr>';
     }
     document.getElementById('dv-break').addEventListener('click',brk);
     document.getElementById('dv-step').addEventListener('click',step);
@@ -623,6 +684,196 @@
     reply.addEventListener('click', doReply);
     document.getElementById('nat-reset').addEventListener('click', reset);
     reset();
+  })();
+
+  // ===== Widget: Visualização do token bucket (B = balde, R = taxa fichas, M = taxa pico) =====
+  (function(){
+    const sliderB = document.getElementById('tb-B');
+    if (!sliderB) return;
+    const sliderR = document.getElementById('tb-R');
+    const sliderM = document.getElementById('tb-M');
+    const valB = document.getElementById('tb-B-val');
+    const valR = document.getElementById('tb-R-val');
+    const valM = document.getElementById('tb-M-val');
+    const bar   = document.getElementById('tb-bar');
+    const out   = document.getElementById('tb-out');
+
+    function update(){
+      const B = parseFloat(sliderB.value);
+      const R = parseFloat(sliderR.value);
+      let   M = parseFloat(sliderM.value);
+
+      // Garantir M > R: se slider M ≤ R, força M = R + 1
+      if (M <= R){
+        M = R + 1;
+        sliderM.value = M;
+      }
+      // Garantir que M não excede max do slider
+      if (M > parseFloat(sliderM.max)) {
+        M = parseFloat(sliderM.max);
+        sliderM.value = M;
+      }
+
+      valB.textContent = B;
+      valR.textContent = R;
+      valM.textContent = M;
+
+      // S = B / (M - R)  [segundos]
+      const denom = M - R;
+      const S = B / denom;
+
+      // Barra: normalizar S em relação ao máximo teórico dado os limites dos sliders
+      // B_max = 20, denom_min = 1 => S_max = 20; usar 20 como teto para a barra
+      const S_MAX = 20;
+      const pct = Math.min(100, Math.round((S / S_MAX) * 100));
+      bar.style.width = pct + '%';
+
+      out.textContent = 'S = ' + B.toLocaleString('pt-BR') + ' / (' + M.toLocaleString('pt-BR') + ' − ' + R.toLocaleString('pt-BR') + ') = ' +
+        S.toFixed(2).replace('.', ',') + ' s   →   durante a rajada saem ' + (M * S).toFixed(1).replace('.', ',') +
+        ' Mb (' + B.toFixed(1).replace('.', ',') + ' Mb do balde + ' + (R * S).toFixed(1).replace('.', ',') + ' Mb de fichas novas)';
+    }
+
+    [sliderB, sliderR, sliderM].forEach(s => s.addEventListener('input', update));
+    update();
+  })();
+
+  // ===== Widget: Explorador do cabeçalho IPv4 =====
+  (function(){
+    const frame = document.getElementById('ipv4-frame');
+    if (!frame) return;
+    const msg = document.getElementById('ipv4-msg');
+
+    // Campos do cabeçalho IPv4 (parte fixa de 20 bytes = 160 bits)
+    // bits: tamanho em bits; desc: função resumida em pt-BR
+    const fields = [
+      { name: 'Version',                bits: 4,  desc: '4 bits — identifica a versão do protocolo IP (valor 4 para IPv4). Permite que roteadores saibam como interpretar o restante do cabeçalho.' },
+      { name: 'IHL',                     bits: 4,  desc: '4 bits — Internet Header Length: comprimento do cabeçalho em palavras de 32 bits. Valor mínimo = 5 (20 bytes, sem opções); máximo = 15 (60 bytes). Necessário porque o campo Options tem tamanho variável.' },
+      { name: 'Diff. Services',          bits: 8,  desc: '8 bits — antigamente Type of Service. Os 6 bits superiores (DSCP) marcam a classe de serviço (expedited/assured no DiffServ); os 2 inferiores carregam ECN (Explicit Congestion Notification).' },
+      { name: 'Total length',            bits: 16, desc: '16 bits — comprimento total do datagrama (cabeçalho + dados) em bytes. Máximo: 65.535 bytes. Permite fragmentação: cada fragmento informa seu próprio tamanho.' },
+      { name: 'Identification',          bits: 16, desc: '16 bits — número de identificação do datagrama original. Todos os fragmentos de um mesmo datagrama carregam o mesmo valor, permitindo que o destino agrupe-os para remontagem.' },
+      { name: 'Flags (DF/MF)',           bits: 3,  desc: '3 bits — bit 0: reservado (0). Bit DF (Don\'t Fragment): quando 1, o roteador deve descartar e enviar ICMP "fragmentação necessária" — base do Path MTU Discovery. Bit MF (More Fragments): quando 1, indicam que ainda há fragmentos seguintes; o último fragmento tem MF = 0.' },
+      { name: 'Fragment offset',         bits: 13, desc: '13 bits — posição deste fragmento dentro do datagrama original, em unidades de 8 bytes. Máximo: 8191 × 8 = 65.528 bytes. Junto com Identification e MF, permite remontar os fragmentos na ordem correta.' },
+      { name: 'TtL',                     bits: 8,  desc: '8 bits — Time to Live: contador de saltos (não de tempo, na prática). Decrementado em 1 por cada roteador; ao chegar a 0, o pacote é descartado e um ICMP TIME EXCEEDED é enviado à origem — base do traceroute.' },
+      { name: 'Protocol',                bits: 8,  desc: '8 bits — identifica o protocolo da camada de transporte encapsulado (ex.: 6 = TCP, 17 = UDP, 1 = ICMP). Permite que o destino entregue o payload ao demultiplexador correto.' },
+      { name: 'Header checksum',         bits: 16, desc: '16 bits — checksum de 16 bits calculado sobre o cabeçalho IP (não sobre os dados). Deve ser recalculado em cada salto porque o campo TtL é decrementado — e o checksum cobre o cabeçalho inteiro.' },
+      { name: 'Source address',          bits: 32, desc: '32 bits — endereço IPv4 da interface de origem. Identifica o emissor do datagrama. Em redes com NAT, a NAT box reescreve este campo nos pacotes de saída.' },
+      { name: 'Destination address',     bits: 32, desc: '32 bits — endereço IPv4 da interface de destino. Usado por cada roteador no caminho para consultar a tabela de encaminhamento e decidir o próximo salto.' },
+      { name: 'Options (variável)',       bits: 0,  desc: '0–40 bytes (opcional) — segurança, roteamento de origem estrito/frouxo, record route, timestamp. Caiu em desuso: aumenta o tempo de processamento em cada roteador e exige o campo IHL para indicar onde termina o cabeçalho.' }
+    ];
+
+    // Mapeamento de largura relativa por tamanho (32 bits = largura total da linha)
+    // Usamos flex-basis proporcional para dar a sensação de diagrama de protocolo
+    function bitsToFlexBasis(bits){
+      if (bits === 0) return '100%'; // Options: linha inteira
+      return (bits / 32 * 100).toFixed(1) + '%';
+    }
+
+    const colors = [
+      'var(--accent)', '#4fb3a9', '#e0a458', '#9575cd',
+      '#4db6ac', '#ff8a65', '#a1c45a', '#64b5f6',
+      '#f06292', '#4fc3f7', '#81c784', '#ffb74d', '#ba68c8'
+    ];
+
+    fields.forEach(function(f, i){
+      const el = document.createElement('button');
+      el.style.cssText = [
+        'flex-basis:' + bitsToFlexBasis(f.bits),
+        'flex-grow:' + (f.bits === 0 ? 1 : 0),
+        'padding:.3rem .25rem',
+        'font-size:.72rem',
+        'text-align:center',
+        'background:' + colors[i % colors.length],
+        'color:#08211e',
+        'border:1px solid var(--border)',
+        'border-radius:4px',
+        'cursor:pointer',
+        'line-height:1.2',
+        'font-weight:600'
+      ].join(';');
+      el.title = f.name + (f.bits ? ' (' + f.bits + ' bits)' : '');
+      el.textContent = f.name + (f.bits ? '\n' + f.bits + 'b' : '');
+      el.style.whiteSpace = 'pre-line';
+      el.addEventListener('click', function(){
+        // Remover destaque anterior
+        frame.querySelectorAll('button').forEach(function(b){ b.style.outline = 'none'; });
+        el.style.outline = '2px solid var(--text)';
+        msg.textContent = f.name + (f.bits ? ' (' + f.bits + ' bits): ' : ': ') + f.desc;
+      });
+      frame.appendChild(el);
+    });
+  })();
+
+  // ===== Widget: Calculadora CIDR — modo longest-prefix match (adição ao widget existente) =====
+  (function(){
+    // Reutiliza helpers já definidos no IIFE da calculadora CIDR; redefine-os localmente
+    function ipToInt(parts){ return ((parts[0]<<24)>>>0)+(parts[1]<<16)+(parts[2]<<8)+parts[3]; }
+    function intToIp(n){ return [(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255].join('.'); }
+
+    const btn = document.getElementById('cidr-lpm-btn');
+    if (!btn) return;
+    const out = document.getElementById('cidr-lpm-out');
+    const msg = document.getElementById('cidr-lpm-msg');
+
+    btn.addEventListener('click', function(){
+      out.innerHTML = ''; msg.textContent = '';
+
+      const destStr = (document.getElementById('cidr-lpm-dest').value || '').trim();
+      const prefixesRaw = (document.getElementById('cidr-lpm-prefixes').value || '').trim();
+
+      // Validar destino
+      const destOcts = destStr.split('.');
+      if (destOcts.length !== 4 || destOcts.some(function(o){ return o==='' || !/^\d+$/.test(o) || +o<0 || +o>255; })){
+        msg.textContent = 'Endereço de destino inválido.'; return;
+      }
+      const destInt = ipToInt(destOcts.map(Number));
+
+      // Parsear prefixos (um por linha ou separados por vírgula/espaço)
+      const entries = prefixesRaw.split(/[\n,\s]+/).map(function(s){ return s.trim(); }).filter(Boolean);
+      if (entries.length === 0){ msg.textContent = 'Informe ao menos um prefixo.'; return; }
+
+      const rows = [];
+      let winner = null;
+
+      entries.forEach(function(entry){
+        const parts = entry.split('/');
+        if (parts.length !== 2){ rows.push({ entry: entry, match: false, error: true }); return; }
+        const octs = parts[0].split('.');
+        const pfx  = parseInt(parts[1], 10);
+        if (octs.length !== 4 || octs.some(function(o){ return o==='' || !/^\d+$/.test(o) || +o<0 || +o>255; }) || isNaN(pfx) || pfx<0 || pfx>32){
+          rows.push({ entry: entry, match: false, error: true }); return;
+        }
+        const netInt  = ipToInt(octs.map(Number));
+        const mask    = pfx===0 ? 0 : (0xFFFFFFFF << (32-pfx)) >>> 0;
+        const network = (netInt & mask) >>> 0;
+        const matches = ((destInt & mask) >>> 0) === network;
+        rows.push({ entry: entry, prefix: pfx, match: matches, error: false, network: intToIp(network) });
+        if (matches && (winner === null || pfx > winner.prefix)){
+          winner = { entry: entry, prefix: pfx, network: intToIp(network) };
+        }
+      });
+
+      // Montar tabela
+      let html = '<tr><th>Prefixo</th><th>Casa?</th><th>Observação</th></tr>';
+      rows.forEach(function(r){
+        if (r.error){
+          html += '<tr><td><code>' + r.entry + '</code></td><td>—</td><td style="color:var(--wrong)">formato inválido</td></tr>';
+        } else {
+          const isWinner = winner && r.entry === winner.entry;
+          html += '<tr' + (isWinner ? ' style="background:var(--accent);color:#08211e;font-weight:600"' : '') + '>' +
+            '<td><code>' + r.entry + '</code></td>' +
+            '<td>' + (r.match ? '✓' : '✗') + '</td>' +
+            '<td>' + (isWinner ? '★ prefixo mais longo (vencedor)' : (r.match ? 'casa (/' + r.prefix + ')' : 'não casa')) + '</td>' +
+            '</tr>';
+        }
+      });
+      out.innerHTML = html;
+
+      if (winner){
+        msg.textContent = 'Destino ' + destStr + ' → rota vencedora: ' + winner.entry + ' (prefixo /' + winner.prefix + ')';
+      } else {
+        msg.textContent = 'Nenhum prefixo casa com ' + destStr + '.';
+      }
+    });
   })();
   </script>
 </body>
