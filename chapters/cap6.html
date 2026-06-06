@@ -258,17 +258,17 @@
       <p>O TCP separa <em>acknowledgement</em> de <em>autorização de envio</em>: o receptor anuncia no campo <em>Window size</em> quantos bytes adicionais pode bufferizar. Se a janela chegar a zero, o emissor para; um segmento de <strong>window probe</strong> de 1 byte é enviado periodicamente para evitar deadlock caso a atualização de janela se perca. Para conexões interativas (SSH/Telnet), o <strong>algoritmo de Nagle</strong> (1984) melhora a eficiência: apenas um segmento pequeno pode estar não reconhecido de cada vez; novos bytes são bufferizados e enviados juntos quando chegar o ack ou quando um segmento completo estiver pronto. O <strong>silly window syndrome</strong> (Clark, 1982) — receptor que anuncia janela de 1 byte — é evitado pelo receptor: ele não anuncia atualizações pequenas, esperando ter ao menos metade do buffer ou um MSS disponível.</p>
 
       <h3>6.5.6 Gerência de Timers</h3>
-      <p>O timer mais crítico é o <strong>RTO (Retransmission TimeOut)</strong>. Como o RTT de uma conexão TCP varia enormemente e de forma imprevisível, o RTO é calculado dinamicamente pelo algoritmo de <strong>Jacobson (1988)</strong>: mantém-se um <em>SRTT</em> (média exponencial do RTT, fator α=7/8) e um <em>RTTVAR</em> (variância do RTT, fator β=3/4); o RTO é SRTT + 4×RTTVAR. O algoritmo de <strong>Karn</strong> proíbe atualizar SRTT com base em acks de segmentos retransmitidos (ambiguidade: o ack é da transmissão original ou da retransmissão?). Em cada retransmissão, o RTO é dobrado (<em>exponential backoff</em>). Outros timers: o de <strong>persistência</strong> (evita deadlock de janela zero) e o de <strong>keepalive</strong> (detecta conexões meio-abertas, controverso).</p>
+      <p>O timer mais crítico é o <strong>RTO (Retransmission TimeOut)</strong>. Como o RTT de uma conexão TCP varia enormemente e de forma imprevisível, o RTO é calculado dinamicamente pelo algoritmo de <strong>Jacobson (1988)</strong>: mantém-se um <em>SRTT</em> (média exponencial do RTT, aproximação α≈7/8) e um <em>RTTVAR</em> (desvio médio do RTT — <em>mean deviation</em>, não a variância estatística —, aproximação β≈3/4); o RTO é SRTT + 4×RTTVAR. O algoritmo de <strong>Karn</strong> proíbe atualizar SRTT com base em acks de segmentos retransmitidos (ambiguidade: o ack é da transmissão original ou da retransmissão?). Em cada retransmissão, o RTO é dobrado (<em>exponential backoff</em>). Outros timers: o de <strong>persistência</strong> (evita deadlock de janela zero) e o de <strong>keepalive</strong> (detecta conexões meio-abertas, controverso).</p>
 
       <h3>6.5.7 Controle de Congestionamento do TCP</h3>
       <p>O TCP mantém uma <strong>janela de congestionamento (<em>cwnd</em>)</strong> além da janela de fluxo; o número de bytes não confirmados no cano é limitado ao mínimo dos dois. O algoritmo tem quatro fases:</p>
       <ol>
-        <li><strong>Slow start</strong> — começa com cwnd pequena (≤4 segmentos); a cada ACK recebido, cwnd cresce em 1 MSS, dobrando a cada RTT (crescimento exponencial). "Slow" só em comparação ao esquema anterior que enviava a janela inteira de vez.</li>
-        <li><strong>Limiar (ssthresh)</strong> — quando cwnd cruza o limiar, passa ao modo aditivo.</li>
+        <li><strong>Slow start</strong> — começa com cwnd = 1 MSS (implementações modernas usam um valor inicial um pouco maior); a cada ACK recebido, cwnd cresce em 1 MSS, dobrando a cada RTT (crescimento exponencial). "Slow" só em comparação ao esquema anterior que enviava a janela inteira de vez.</li>
+        <li><strong>Limiar (ssthresh)</strong> — inicializado com um valor arbitrariamente alto (limitado pela janela de fluxo do receptor), de modo que a primeira fase seja sempre slow start. Ao detectar perda, ssthresh é atualizado para cwnd/2. Quando cwnd cruza o limiar (de baixo para cima), a conexão passa do slow start para o aumento aditivo.</li>
         <li><strong>Aumento aditivo (congestion avoidance)</strong> — cwnd cresce ~1 MSS por RTT (linear).</li>
         <li><strong>Redução multiplicativa</strong> — ao detectar perda:<br>
           — <em>Timeout</em>: ssthresh = cwnd/2; cwnd = 1 MSS; reinicia slow start (TCP Tahoe).<br>
-          — <em>3 ACKs duplicados (fast retransmit)</em>: o segmento perdido é retransmitido imediatamente; ssthresh = cwnd/2; com <strong>fast recovery</strong> (TCP Reno), cwnd = ssthresh + 3 MSS e o ack clock continua, evitando slow start exceto quando um timeout ocorre.</li>
+          — <em>3 ACKs duplicados (fast retransmit)</em>: o segmento perdido é retransmitido imediatamente; ssthresh = cwnd/2; com <strong>fast recovery</strong> (TCP Reno), a janela retoma a partir do novo ssthresh (em vez de reiniciar em 1), mantendo o <em>ack clock</em> ativo e evitando slow start, exceto quando ocorre um timeout. (Implementações RFC 2581 inflam temporariamente a janela em +3 MSS durante a recuperação.)</li>
       </ol>
       <p>O padrão sawtooth resultante de TCP Reno é AIMD puro. Variantes modernas: <strong>TCP NewReno</strong> (RFC 3782) trata múltiplas perdas por janela; <strong>CUBIC TCP</strong> (Linux padrão) usa uma função cúbica do tempo desde a última perda para crescer mais rápido em redes de alto BDP; <strong>SACK</strong> (RFC 2883) permite ao receptor reportar intervalos de bytes recebidos fora de ordem, evitando retransmitir segmentos que já chegaram.</p>
 
@@ -300,6 +300,8 @@
         var MAX_RTT = 40, MAX_CWND = 40;
 
         var state = { cwnd:1, ssthresh:32, rtt:0, phase:'ss', points:[], threshPoints:[] };
+
+        function phaseName(p){ return p==='ss' ? 'slow start' : p==='ca' ? 'aumento aditivo' : 'fast recovery'; }
 
         function reset(){
           state = { cwnd:1, ssthresh:32, rtt:0, phase:'ss', points:[], threshPoints:[] };
@@ -347,7 +349,8 @@
           for(var i=1; i<state.points.length; i++){
             var a=state.points[i-1], b=state.points[i];
             ctx.strokeStyle = (a.phase==='ss') ? '#4fb3a9' : '#e0a458';
-            if(a.event==='timeout'||a.event==='dupack'){ ctx.strokeStyle='#d9534f'; }
+            // color edge red when the destination point is an event (the descending edge TO the drop)
+            if(a.event==='timeout'||a.event==='dupack'||b.event==='timeout'||b.event==='dupack'){ ctx.strokeStyle='#d9534f'; }
             ctx.beginPath(); ctx.moveTo(xOf(a.rtt), yOf(a.cwnd)); ctx.lineTo(xOf(b.rtt), yOf(b.cwnd)); ctx.stroke();
           }
           // dots for events
@@ -372,29 +375,31 @@
           state.rtt++;
           state.points.push({rtt:state.rtt, cwnd:state.cwnd, phase:state.phase});
           state.threshPoints.push({rtt:state.rtt, thresh:state.ssthresh});
-          readout.textContent = 'RTT: '+state.rtt+' | cwnd: '+state.cwnd+' MSS | ssthresh: '+state.ssthresh+' MSS';
+          readout.textContent = 'RTT: '+state.rtt+' | cwnd: '+state.cwnd+' MSS | ssthresh: '+state.ssthresh+' MSS | fase: '+phaseName(state.phase);
           return true;
         }
 
         function injectTimeout(){
           if(state.rtt >= MAX_RTT-2) return;
+          if(state.points.length < 2) return; // nada para injetar antes de qualquer crescimento
           state.ssthresh = Math.max(Math.floor(state.cwnd/2), 2);
           state.cwnd = 1; state.phase = 'ss';
           state.rtt++;
           state.points.push({rtt:state.rtt, cwnd:state.cwnd, phase:'ss', event:'timeout'});
           state.threshPoints.push({rtt:state.rtt, thresh:state.ssthresh});
-          readout.textContent = 'TIMEOUT! ssthresh → '+state.ssthresh+' | cwnd → 1 | RTT: '+state.rtt;
+          readout.textContent = 'TIMEOUT! ssthresh → '+state.ssthresh+' | cwnd → 1 MSS | fase: slow start | RTT: '+state.rtt;
           render();
         }
 
         function injectDupAck(){
           if(state.rtt >= MAX_RTT-2) return;
+          if(state.points.length < 2) return; // nada para injetar antes de qualquer crescimento
           state.ssthresh = Math.max(Math.floor(state.cwnd/2), 2);
           state.cwnd = state.ssthresh; state.phase = 'ca';
           state.rtt++;
           state.points.push({rtt:state.rtt, cwnd:state.cwnd, phase:'ca', event:'dupack'});
           state.threshPoints.push({rtt:state.rtt, thresh:state.ssthresh});
-          readout.textContent = '3 dup-ACKs! Fast recovery → cwnd: '+state.cwnd+' | ssthresh: '+state.ssthresh+' | RTT: '+state.rtt;
+          readout.textContent = '3 dup-ACKs! Fast recovery: cwnd = ssthresh = '+state.cwnd+' MSS | fase: aumento aditivo | RTT: '+state.rtt;
           render();
         }
 
@@ -448,9 +453,10 @@
         <li><strong>Minimizar trocas de contexto</strong>: cada trap ao kernel e volta ao userspace (e cada troca de processo) desperdiça centenas de nanossegundos. Protocolos devem acumular dados antes de acordar a aplicação.</li>
         <li><strong>Evitar congestionamento é melhor do que se recuperar dele</strong>: pacotes perdidos consomem largura de banda e o tempo de recuperação reduz o goodput.</li>
       </ul>
+      <p>A gerência eficiente de timers é outro componente crítico no projeto de hosts rápidos. A abordagem ingênua — uma lista ligada ordenada por tempo de expiração — tem custo O(n) para inserção. Quando o intervalo máximo é limitado (como no TCP, onde o RTO raramente excede poucos segundos), a <strong>timing wheel</strong> (Fig. 6-53, Tanenbaum p. 593) resolve em O(1): um vetor circular de slots representa os instantes futuros de disparo; inserir ou cancelar um timer equivale a indexar o slot correspondente e modificar uma lista em posição fixa. Cada tick do relógio avança o ponteiro em um slot, disparando todos os timers naquele slot.</p>
 
       <h3>6.6.4 Processamento Rápido de Segmentos</h3>
-      <p>A técnica central é o <strong>caminho rápido (fast path)</strong>: no estado ESTABLISHED, a esmagadora maioria dos segmentos é um segmento de dados normal com os campos esperados. O código TCP mantém um <em>prototype header</em> para a conexão; ao chegar um segmento, verifica-se em poucas instruções se tudo é normal; se sim, o <strong>header prediction</strong> copia os dados diretamente ao buffer do usuário calculando o checksum no mesmo passo. Apenas segmentos anômalos (flags raras, fora de ordem, FIN) passam pelo caminho lento completo. Com todas as otimizações, TCP/IP pode rodar a 90% da velocidade de uma cópia local de memória.</p>
+      <p>A técnica central é o <strong>caminho rápido (fast path)</strong>: no estado ESTABLISHED, a esmagadora maioria dos segmentos é um segmento de dados normal com os campos esperados. O código TCP mantém um <em>prototype header</em> para a conexão; ao chegar um segmento, verifica-se em poucas instruções se tudo é normal; se sim, o <strong>header prediction</strong> copia os dados diretamente ao buffer do usuário calculando o checksum no mesmo passo. Apenas segmentos anômalos (flags raras, fora de ordem, FIN) passam pelo caminho lento completo. Com todas as otimizações, TCP/IP pode rodar a 90% da velocidade de uma cópia local de memória. No lado do receptor, o fast path localiza o registro de conexão por uma tabela hash das 4-tuplas (endereço e porta de origem e destino), com cache do último registro acessado — Clark et al. (1989) relataram ~90% de acerto no cache; o checksum é calculado durante a cópia dos dados ao buffer do usuário, eliminando uma passagem extra pelos dados.</p>
 
       <h3>6.6.5 Compressão de Cabeçalho</h3>
       <p>Em enlaces de baixa largura de banda (sem fio, satélite), o overhead dos cabeçalhos de protocolo pode dominar. O VoIP sobre IPv4+UDP+RTP usa 40 bytes de cabeçalho para 20 bytes de payload de áudio — mais de metade do pacote é overhead. O algoritmo de <strong>Van Jacobson (1990)</strong> comprime cabeçalhos TCP/IP para 3 bytes explorando o fato de que a maioria dos campos não muda entre segmentos consecutivos (basta transmitir o <em>delta</em>). A versão moderna, <strong>ROHC (Robust Header Compression)</strong>, definida na RFC 5795, opera em perfis IP/UDP/RTP e comprime de 40 bytes para 1–3 bytes, tolerando perdas de pacotes.</p>
@@ -470,10 +476,10 @@
 
     <section class="content-section">
       <h2>6.7 Redes Tolerantes a Atrasos (DTN)</h2>
-      <p>TCP e todos os protocolos de transporte convencionais assumem que existe um caminho fim a fim continuamente disponível entre emissor e receptor. Essa premissa falha em inúmeras situações: satélites LEO em órbita, submarinos, sensores ambientais remotos, redes em zonas de desastre, planetas a minutos de distância de sinal. Nessas redes, a conectividade é <em>intermitente</em> — enlaces aparecem e desaparecem. Um pacote TCP sem um caminho fim a fim simplesmente não chega. A solução é uma arquitetura radicalmente diferente: as <strong>DTN (Delay-Tolerant Networks)</strong>, também chamadas de <em>Disruption-Tolerant Networks</em>.</p>
+      <p>TCP e todos os protocolos de transporte convencionais assumem que existe um caminho fim a fim continuamente disponível entre emissor e receptor. Essa premissa falha em inúmeras situações: satélites LEO em órbita, submarinos, sensores ambientais remotos, redes em zonas de desastre, planetas a minutos de distância de sinal. Nessas redes, a conectividade é <em>intermitente</em> — enlaces aparecem e desaparecem. Um pacote TCP sem um caminho fim a fim simplesmente não chega. A solução é uma arquitetura radicalmente diferente: as <strong>DTN (Delay-Tolerant Networks)</strong>, também chamadas de <em>Disruption-Tolerant Networks</em>. O modelo é uma forma de <strong>comutação de mensagens</strong> (<em>message switching</em>): a entrega funciona como o correio ou o e-mail — a mensagem é encaminhada de nó em nó de forma assíncrona —, e não como a comutação de pacotes em roteadores, que exige um caminho fim a fim ativo no momento do envio.</p>
 
       <h3>6.7.1 Arquitetura DTN</h3>
-      <p>A DTN substitui o modelo "roteamento e encaminhamento de pacotes em tempo real" pelo modelo <strong><em>store-carry-forward</em></strong> (armazenar, carregar e encaminhar): os nós armazenam as mensagens em persistente (disco ou flash), aguardam até que um enlace para o próximo nó esteja disponível (<em>contact</em>) e então as encaminham. A unidade de dados é chamada <strong>bundle</strong> (não segmento nem pacote). A arquitetura foi especificada na RFC 4838, depois de pesquisa iniciada no IETF em 2002, motivada por redes espaciais (Kevin Fall, 2003). Aplicações além do espaço incluem transferência de grandes conjuntos de dados científicos usando banda off-peak em fusos horários diferentes — estudos mostram que o modelo DTN pode dobrar a capacidade efetiva de uma rede comparado ao modelo TCP fim a fim em cenários de transmissão em horários de baixa utilização.</p>
+      <p>A DTN substitui o modelo "roteamento e encaminhamento de pacotes em tempo real" pelo modelo <strong><em>store-carry-forward</em></strong> (armazenar, carregar e encaminhar): os nós armazenam as mensagens em memória persistente (disco ou flash), aguardam até que um enlace para o próximo nó esteja disponível (<em>contact</em>) e então as encaminham. A unidade de dados é chamada <strong>bundle</strong> (não segmento nem pacote). A arquitetura foi especificada na RFC 4838, depois de pesquisa iniciada no IETF em 2002, motivada por redes espaciais (Kevin Fall, 2003). Aplicações além do espaço incluem transferência de grandes conjuntos de dados científicos usando banda off-peak em fusos horários diferentes — estudos mostram que o modelo DTN pode dobrar a capacidade efetiva de uma rede comparado ao modelo TCP fim a fim em cenários de transmissão em horários de baixa utilização.</p>
 
       <h3>6.7.2 O Protocolo Bundle</h3>
       <p>O <strong>Bundle Protocol</strong> (RFC 5050) é a peça central da pilha DTN. Ele roda <em>acima</em> do TCP/IP (ou de outros transportes) em cada enlace, usando <em>camadas de convergência (convergence layers)</em> para se adaptar a qualquer transporte subadjacente — TCP/IP entre dois roteadores terrestres, um protocolo de erro-correção entre Terra e satélite, um protocolo ultraleve em redes de sensores. O formato da mensagem bundle contém: um bloco primário (versão, flags, destinos, custódio, criação, lifetime, dicionário) e um bloco de payload. Destaques de projeto:</p>
@@ -609,6 +615,28 @@
           <li><button>DTNs são apenas TCP com timeouts maiores para links de satélite.</button></li>
         </ul>
         <div class="explanation">TCP assume conectividade fim a fim contínua. Em uma DTN, o caminho pode nunca existir ao mesmo tempo — um satélite só passa sobre uma estação em janelas de minutos. O Bundle Protocol armazena as mensagens (bundles) em disco em cada nó e as encaminha quando um enlace (contato) se torna disponível, com transferência de custódia para garantir responsabilidade pela entrega.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">11. Uma conexão TCP inicia em slow start com cwnd = 1 MSS e ssthresh = 16 MSS. Sem perdas, qual é a cwnd ao fim do 5º RTT?</p>
+        <ul class="options">
+          <li><button>16 MSS — cwnd dobra de 1 a 16 em quatro RTTs e para.</button></li>
+          <li><button>32 MSS — cwnd dobra indefinidamente em slow start.</button></li>
+          <li><button data-correct>17 MSS — cwnd dobra até ssthresh no 4º RTT (1→2→4→8→16) e no 5º RTT, já em aumento aditivo, cresce +1 MSS.</button></li>
+          <li><button>5 MSS — cwnd cresce 1 MSS por RTT em slow start.</button></li>
+        </ul>
+        <div class="explanation">Trace: RTT 1: cwnd=2 (SS); RTT 2: 4 (SS); RTT 3: 8 (SS); RTT 4: 16 (SS atinge ssthresh → transita para CA); RTT 5: 16+1=17 (CA, aumento aditivo). Slow start dobra cwnd a cada RTT; ao cruzar ssthresh passa a aumento aditivo (+1 MSS/RTT). Por isso ao fim do 5º RTT cwnd = 17 MSS, não 16 nem 32.</div>
+      </div>
+
+      <div class="quiz" data-quiz>
+        <p class="question">12. Por que TCP e UDP usam números de porta além do endereço IP?</p>
+        <ul class="options">
+          <li><button>Portas substituem o endereço IP em redes com NAT.</button></li>
+          <li><button>Portas só existem no TCP; o UDP usa apenas endereços IP.</button></li>
+          <li><button>Portas garantem entrega ordenada dos segmentos.</button></li>
+          <li><button data-correct>O endereço IP identifica o host (NSAP); a porta (TSAP) identifica o processo, permitindo multiplexar várias conexões independentes sobre o mesmo endereço.</button></li>
+        </ul>
+        <div class="explanation">Um host tem um único endereço IP (NSAP) mas pode hospedar dezenas de processos simultaneamente. As portas são os TSAPs — pontos de acesso à camada de transporte — que permitem ao sistema operacional demultiplexar cada segmento para o processo correto. Sem portas, o SO não saberia se um segmento se destina ao servidor web (porta 80), ao servidor de e-mail (porta 25) ou a qualquer outra aplicação (§6.2.1, PDF p.509–510).</div>
       </div>
     </section>
 
