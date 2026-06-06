@@ -59,6 +59,15 @@
     .widget .detail { margin-top: 1rem; padding: .75rem; background: var(--surface-2); border-radius: 6px; font-size: .95rem; }
     .widget .err { color: var(--wrong); font-size: .85rem; }
     .widget .syndrome { font-family: ui-monospace, monospace; }
+    .hamming-bits .bit.error-pos { background: #3a1f1f; border-color: var(--wrong); box-shadow: 0 0 8px var(--wrong); }
+    .crc-verify { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+    .crc-verify label { display: block; margin-bottom: .4rem; }
+    .stuffing-out { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: .88rem; line-height: 1.8; margin-top: .75rem; word-break: break-all; }
+    .stuffing-out .inserted { color: var(--accent-2); font-weight: bold; text-decoration: underline; }
+    .stuffing-out .normal { color: var(--text); }
+    .framing-table { width: 100%; border-collapse: collapse; font-size: .87rem; margin-top: .5rem; }
+    .framing-table th, .framing-table td { border: 1px solid var(--border); padding: .45rem .6rem; text-align: left; vertical-align: top; }
+    .framing-table th { background: var(--surface-2); color: var(--muted); font-weight: 600; }
   </style>
 </head>
 <body>
@@ -96,6 +105,66 @@
       <h3>3.1.4 Controle de fluxo</h3>
       <p>Outra questão central é o que fazer quando o emissor quer transmitir sistematicamente mais rápido do que o receptor consegue aceitar (ex.: um servidor potente respondendo a um celular). Mesmo sem erros, o receptor lento perderá quadros. Há duas abordagens: o <strong>controle de fluxo baseado em feedback (feedback-based)</strong>, em que o receptor envia informação autorizando ou regulando o envio (estudado neste capítulo); e o <strong>controle de fluxo baseado em taxa (rate-based)</strong>, em que o protocolo limita intrinsecamente a taxa de envio sem feedback (mais comum na camada de transporte). Na prática, muito do hardware moderno (NICs) opera em "wire speed", tratando quadros tão rápido quanto chegam, deixando o controle de fluxo para camadas superiores.</p>
 
+      <div class="widget">
+        <h4>Enquadramento interativo: byte stuffing e bit stuffing</h4>
+        <p>Digite uma sequência de bytes em hexadecimal (separados por espaço, ex.: <code>7E AB 7D FF</code>) para o modo <strong>byte stuffing</strong>, ou uma cadeia de bits (somente 0 e 1, ex.: <code>01111110</code>) para o modo <strong>bit stuffing</strong>. O widget aplica o stuffing e destaca os bytes/bits inseridos.</p>
+        <div class="tab-buttons" id="stuff-tabs">
+          <button id="stuff-byte-btn" class="active">Byte stuffing (PPP)</button>
+          <button id="stuff-bit-btn">Bit stuffing (HDLC)</button>
+        </div>
+        <label for="stuff-input" id="stuff-label">Bytes em hex (separados por espaço):</label>
+        <input id="stuff-input" class="bitfield" type="text" value="AB 7E CD 7D EF" size="36" style="background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:.3rem .5rem;">
+        <button id="stuff-go">Aplicar stuffing</button>
+        <div id="stuff-out" class="stuffing-out"></div>
+      </div>
+
+      <div class="widget" data-tabs>
+        <h4>Comparação dos métodos de enquadramento</h4>
+        <p>Selecione um método para ver suas características.</p>
+        <div class="tab-buttons" id="frame-tabs">
+          <button class="active" data-tab="ft-count">Contagem de bytes</button>
+          <button data-tab="ft-bstuff">Byte stuffing</button>
+          <button data-tab="ft-bitstuff">Bit stuffing</button>
+          <button data-tab="ft-coding">Violação de cod.</button>
+        </div>
+        <div id="ft-count">
+          <table class="framing-table">
+            <tr><th>Método</th><td>Contagem de bytes (<em>byte count</em>)</td></tr>
+            <tr><th>Overhead</th><td>1 campo no cabeçalho (tipicamente 1–2 bytes)</td></tr>
+            <tr><th>Granularidade</th><td>Byte</td></tr>
+            <tr><th>Robustez a erro de sincronização</th><td>Baixa — se o campo de contagem for corrompido, o receptor perde a sincronização e não consegue encontrar o próximo quadro</td></tr>
+            <tr><th>Exemplo real</th><td>Usado sozinho raramente; combinado com outros métodos em alguns protocolos legados (ex.: DDCMP da DEC)</td></tr>
+          </table>
+        </div>
+        <div id="ft-bstuff" style="display:none">
+          <table class="framing-table">
+            <tr><th>Método</th><td>Byte stuffing (flag + escape)</td></tr>
+            <tr><th>Overhead</th><td>1 byte extra por byte de dados igual ao FLAG ou ESC (pior caso: dobra o tamanho)</td></tr>
+            <tr><th>Granularidade</th><td>Byte — quadros têm número inteiro de bytes</td></tr>
+            <tr><th>Robustez a erro de sincronização</th><td>Boa — erros isolados não causam dessincronização permanente; o receptor re-sincroniza no próximo byte FLAG</td></tr>
+            <tr><th>Exemplo real</th><td>PPP (FLAG = 0x7E, ESC = 0x7D, XOR com 0x20)</td></tr>
+          </table>
+        </div>
+        <div id="ft-bitstuff" style="display:none">
+          <table class="framing-table">
+            <tr><th>Método</th><td>Bit stuffing (flag de bits + inserção de 0)</td></tr>
+            <tr><th>Overhead</th><td>1 bit extra por 5 bits 1 consecutivos nos dados (máximo ~20% para dados de pior caso)</td></tr>
+            <tr><th>Granularidade</th><td>Bit — quadros podem ter qualquer número de bits</td></tr>
+            <tr><th>Robustez a erro de sincronização</th><td>Boa — erros isolados afetam no máximo um quadro; re-sincroniza no próximo flag <code>01111110</code></td></tr>
+            <tr><th>Exemplo real</th><td>HDLC, USB (flag = <code>01111110</code>; insere 0 após cinco 1s)</td></tr>
+          </table>
+        </div>
+        <div id="ft-coding" style="display:none">
+          <table class="framing-table">
+            <tr><th>Método</th><td>Violação de codificação física</td></tr>
+            <tr><th>Overhead</th><td>Zero nos dados — aproveita símbolos já reservados pela codificação de linha</td></tr>
+            <tr><th>Granularidade</th><td>Símbolo (depende da codificação; ex.: 4B/5B usa símbolos de 5 bits)</td></tr>
+            <tr><th>Robustez a erro de sincronização</th><td>Muito boa — o delimitador de quadro é um símbolo fisicamente impossível nos dados; não há risco de confusão com carga útil</td></tr>
+            <tr><th>Exemplo real</th><td>Ethernet (usa preâmbulo + SFD), Fast Ethernet (4B/5B), 802.11 (PLCP preamble)</td></tr>
+          </table>
+        </div>
+      </div>
+
       <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §3.1 (pp. 194–202)</p>
     </section>
 
@@ -123,6 +192,8 @@
       </ul>
       <p>O CRC usa um <strong>polinômio gerador <em>G(x)</em></strong> acordado entre emissor e receptor, cujos bits de maior e menor ordem devem ser 1. Sendo <em>r</em> o grau de <em>G(x)</em>, o algoritmo é: (1) anexar <em>r</em> zeros ao fim do quadro <em>M(x)</em>, formando <em>x<sup>r</sup>M(x)</em>; (2) dividir, módulo 2, essa cadeia por <em>G(x)</em>; (3) subtrair (XOR) o resto do <em>x<sup>r</sup>M(x)</em> — o resultado é o quadro transmitido <em>T(x)</em>, que por construção é divisível por <em>G(x)</em>. No destino, se a divisão por <em>G(x)</em> deixar resto, houve erro. Um <em>G(x)</em> bem escolhido detecta: todos os erros de bit único (se tiver dois ou mais termos), todos os erros duplos (se não dividir <em>x<sup>k</sup>+1</em> para <em>k</em> até o tamanho do quadro), todos os números ímpares de erros (se <em>x+1</em> for fator de <em>G(x)</em>) e todas as rajadas de comprimento ≤ <em>r</em>. O polinômio padrão IEEE 802 (CRC-32) é amplamente usado, embora buscas exaustivas (Castagnoli, Koopman) tenham achado CRCs com melhor distância de Hamming. O cálculo é trivial em hardware com registradores de deslocamento, por isso quase toda LAN (Ethernet, 802.11) e enlaces ponto-a-ponto (packets over SONET) usam CRC.</p>
 
+      <p>Ser padrão não é o mesmo que ser ótimo. O CRC-32 do IEEE 802 tem <strong>distância de Hamming 4</strong> para quadros de tamanho típico — isto é, detecta todos os padrões de até 3 bits invertidos, mas pode deixar passar certos padrões de 4 erros. Buscas exaustivas posteriores (Castagnoli 1993; Koopman &amp; Chakravarty 2002) encontraram polinômios de mesmo grau 32 com <strong>distância 6</strong>, significativamente mais robustos para os comprimentos de quadro usados em LANs e WANs. A razão pela qual o CRC-32 do IEEE permanece universal não é a sua distância ótima, mas sim a facilidade de cálculo em hardware: um simples <strong>registrador de deslocamento com feedback</strong> (XOR nas posições correspondentes aos termos de <em>G(x)</em>) computa o CRC em um ciclo de clock por bit — praticamente gratuito em silício (Peterson &amp; Brown, 1961). Escolher o polinômio, portanto, envolve tanto análise de distância quanto viabilidade de implementação eficiente.</p>
+
       <div class="widget">
         <h4>Demonstração interativa: código de Hamming(7,4)</h4>
         <p>Digite 4 bits de dados. O widget posiciona os bits nas posições 3, 5, 6 e 7 e calcula os bits de paridade (posições 1, 2 e 4) com <strong>paridade par</strong>. Depois clique em qualquer bit da codeword para invertê-lo (simular um erro no canal): o widget recalcula a síndrome e localiza a posição do bit corrompido.</p>
@@ -132,6 +203,9 @@
         <p style="font-size:.85rem;color:var(--muted);">Posições <strong>1, 2, 4</strong> = paridade (borda verde) · <strong>3, 5, 6, 7</strong> = dados (borda âmbar). Clique para inverter.</p>
         <div id="ham-bits" class="hamming-bits"></div>
         <div id="ham-result" class="detail"></div>
+        <div id="ham-correct-wrap" style="margin-top:.5rem;display:none;">
+          <button id="ham-correct">Corrigir bit apontado</button>
+        </div>
       </div>
 
       <div class="widget">
@@ -143,6 +217,13 @@
         <input id="crc-gen" class="bitfield" type="text" value="10011" size="12" style="background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:.3rem .5rem;">
         <button id="crc-go">Calcular CRC</button>
         <div id="crc-out"></div>
+        <div class="crc-verify">
+          <p style="font-size:.9rem;"><strong>Verificação no receptor:</strong> depois de calcular, você pode simular o que acontece quando o quadro transmitido chega ao destino — com ou sem erro introduzido.</p>
+          <label for="crc-flip-bit">Inverter bit de índice (0 = nenhum erro; 1–N = posição a flipar):</label>
+          <input id="crc-flip-bit" class="bitfield" type="number" min="0" value="0" size="4" style="width:4rem;background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:.3rem .5rem;">
+          <button id="crc-verify-btn">Verificar no receptor</button>
+          <div id="crc-verify-out"></div>
+        </div>
       </div>
 
       <p class="source-ref">Fonte: Tanenbaum &amp; Wetherall, 5ª ed., §3.2 (pp. 202–215)</p>
@@ -179,9 +260,17 @@
       <h3>3.4.2 Protocolo Go-Back-N</h3>
       <p>Com pipelining surge a questão: o que fazer quando um quadro no meio de um fluxo longo é perdido ou danificado? No <strong>Go-Back-N (GBN)</strong>, o receptor simplesmente <strong>descarta todos os quadros subsequentes</strong> ao erro e não envia ACKs para eles — equivale a uma <em>janela de recepção de tamanho 1</em>. Quando o timer do emissor expira, ele <strong>retransmite todos os quadros não confirmados em ordem</strong>, a partir do que se perdeu. Simples e barato em buffers no receptor, mas desperdiça muita banda se a taxa de erro for alta. O GBN usa <strong>confirmação cumulativa</strong>: um ACK para o quadro <em>n</em> confirma também todos os anteriores (<em>n</em>−1, <em>n</em>−2, …), o que ajuda quando ACKs intermediários se perdem. O número máximo de quadros pendentes deve ser restrito a <strong>MAX_SEQ</strong> (e não MAX_SEQ+1), senão o receptor não consegue distinguir uma retransmissão completa de uma rodada nova de quadros.</p>
 
+      <p>O cenário que motiva a restrição MAX_SEQ é sutil: suponha que com 3 bits de sequência (valores 0–7) o emissor envie os quadros 0, 1, 2, …, 7 e receba um ACK piggybacked confirmando o quadro 7. Em seguida ele envia uma segunda rodada de quadros 0–7. Agora imagine que, por um período, todo o tráfego reverso se perde. O receptor não tem como saber se os quadros 0–7 da segunda rodada chegaram ou se todos se perderam — em ambos os casos, o último ACK que ele enviaria seria ACK 7. Se o emissor pudesse ter 8 quadros pendentes (MAX_SEQ+1), ele não conseguiria distinguir "todos chegaram, avance a janela" de "todos se perderam, retransmita" ao receber (ou não receber) o ACK 7. Ao limitar os quadros pendentes a no máximo MAX_SEQ (7, com 3 bits), garante-se que os espaços de números de sequência das duas janelas consecutivas nunca se sobrepõem completamente, eliminando a ambiguidade.</p>
+
+      <p>A confirmação cumulativa do GBN também tem um efeito imediato sobre os buffers do emissor: ao receber um ACK para o quadro <em>n</em>, o emissor pode liberar os buffers de <em>n</em>, <em>n</em>−1, … e, se a janela de envio voltou a ter espaço, reativar a camada de rede (<code>enable_network_layer</code>) para que ela forneça novos pacotes. Esse mecanismo conecta diretamente a confirmação cumulativa ao controle de fluxo: a janela deslizante não apenas limita quadros em trânsito — ela determina quantos buffers o emissor precisa manter e quando ele pode solicitar mais dados da camada acima.</p>
+
       <h3>3.4.3 Protocolo de Repetição Seletiva (Selective Repeat)</h3>
       <p>O GBN é bom quando os erros são raros; em linhas ruins, desperdiça banda. A alternativa, <strong>Selective Repeat (SR)</strong>, deixa o receptor <strong>aceitar e armazenar (buffer) os quadros corretos que chegam depois do quadro danificado</strong>. Quando o timer expira, o emissor retransmite <strong>somente</strong> o quadro mais antigo não confirmado, não todos. Isso corresponde a uma janela de recepção maior que 1. O SR costuma ser combinado com <strong>NAK (confirmação negativa)</strong>: ao detectar erro de checksum ou um quadro fora de ordem, o receptor envia um NAK pedindo a retransmissão antes mesmo do timeout, acelerando a recuperação.</p>
       <p>A recepção fora de ordem impõe uma restrição crucial: o tamanho da janela deve ser <strong>no máximo metade do espaço de números de sequência</strong>, isto é, <strong>(MAX_SEQ + 1)/2</strong>. Caso contrário, após o receptor avançar sua janela, o novo intervalo de números válidos se sobrepõe ao antigo, e ele não consegue distinguir retransmissões (todas as confirmações se perderam) de quadros novos (todas chegaram) — o que faria uma duplicata ser entregue como pacote novo. Com 3 bits (números 0–7), a janela deve ser 4. O número de <strong>buffers</strong> (e de <strong>timers</strong>) necessários é igual ao tamanho da janela, não ao espaço de sequência — quadro <em>i</em> vai no buffer <em>i</em> mod (tamanho da janela). O SR também usa um <strong>timer auxiliar (ack_timer)</strong> para enviar um ACK separado quando não há tráfego reverso para piggyback; esse timer deve ser bem mais curto que o timer de retransmissão de dados.</p>
+
+      <h3>Temporizadores em software e ajuste do timeout</h3>
+      <p>Quando o emissor pode ter vários quadros pendentes simultaneamente — como no Go-Back-N ou no Selective Repeat —, ele precisa logicamente de <strong>um timer por quadro não confirmado</strong>. Na prática, implementar dezenas de interrupções de hardware simultâneas seria inviável; a solução é simular todos os timers lógicos sobre um <strong>único relógio de hardware</strong> usando uma <strong>lista encadeada de timeouts</strong>. Cada nó da lista registra: o quadro ao qual o timer está associado, o número de <em>ticks</em> restantes até a expiração e um ponteiro para o próximo nó. A cada tick do relógio, decrementa-se apenas a cabeça da lista; quando ela atinge zero, o evento de timeout é disparado e a cabeça é removida (Fig. 3-20 do livro). Inserir um novo timer consiste em percorrer a lista uma única vez e inserir o nó no ponto certo, ajustando os deltas relativos. O custo é O(janela) por inserção, aceitável para janelas típicas de dezenas de quadros.</p>
+      <p>O dimensionamento do timeout é outro trade-off importante. Em canais com <strong>RTT quase constante</strong> (como fibra dedicada), vale usar um timeout "justo" (<em>tight</em>), ligeiramente acima do RTT máximo esperado — retransmissões desnecessárias são raras e a latência de recuperação é mínima. Em canais com <strong>alto desvio-padrão de atraso</strong> (rádio, satélite com variação de tráfego), um timeout conservador (<em>loose</em>) evita retransmissões espúrias. No caso <em>loose</em>, os <strong>NAKs</strong> desempenham papel crucial: ao detectar um quadro fora de ordem ou com erro de checksum, o receptor envia imediatamente um NAK que aciona a retransmissão <em>antes</em> do timer expirar, combinando a segurança de timeouts conservadores com a agilidade da detecção proativa de erros.</p>
 
       <div class="widget">
         <h4>Simulador de janela deslizante: Go-Back-N vs Selective Repeat</h4>
@@ -201,6 +290,7 @@
           <span class="l-ok">recebido OK</span>
           <span class="l-lost">perdido</span>
           <span class="l-retx">retransmitido</span>
+          <span class="l-ack">ACK/NAK</span>
           <span>descartado (cinza)</span>
         </div>
         <div id="sw-explain" class="detail"></div>
@@ -328,6 +418,29 @@
         <div class="explanation">O flag do HDLC é <code>01111110</code> (seis 1s). Para garantir que esse padrão nunca apareça nos dados, o emissor insere um 0 após cinco 1s consecutivos; o receptor remove esse 0 ao ver cinco 1s seguidos de um 0. Isso também mantém densidade mínima de transições para sincronização.</div>
       </div>
 
+      <div class="quiz" data-quiz>
+        <p class="question">11. Para detectar uma <strong>rajada de erros de comprimento ≤ n</strong> usando paridade, qual técnica o livro recomenda e por quê um único bit de paridade por quadro seria insuficiente?</p>
+        <ul class="options">
+          <li><button>Calcular paridade bit a bit ao longo do quadro inteiro; um único bit detecta qualquer rajada com probabilidade 1</button></li>
+          <li><button data-correct>Organizar os bits em uma matriz n × k, calcular paridade por coluna e transmitir por linha (<em>interleaving</em>); um único bit de paridade detecta rajada longa com probabilidade só 0,5</button></li>
+          <li><button>Usar dois bits de paridade, um para cada metade do quadro; assim a rajada sempre cai em apenas metade</button></li>
+          <li><button>Aplicar CRC em vez de paridade; paridade nunca detecta rajadas</button></li>
+        </ul>
+        <div class="explanation">Com um único bit de paridade, uma rajada de comprimento <em>L</em> &gt; 1 afeta um número par ou ímpar de bits com probabilidade 0,5 cada — logo só detecta a rajada em metade dos casos. O <strong>interleaving</strong> (paridade por coluna, transmissão por linha) distribui cada rajada de comprimento ≤ <em>n</em> por <em>n</em> linhas diferentes, de modo que cada linha sofre no máximo 1 erro. Como uma paridade por linha detecta qualquer erro de bit único, a técnica detecta <em>toda</em> rajada de comprimento ≤ <em>n</em>. O custo é <em>n</em> bits de overhead (um por coluna) e um atraso igual ao tempo de montar a matriz.</div>
+      </div>
+
+      <div class="quiz" data-reveal>
+        <p class="question">12. Um enlace ponto-a-ponto tem banda de 50 kbps e atraso de propagação de 250 ms (só de ida). Quadros têm 1000 bits. Qual o tamanho de janela mínimo <em>w</em> para atingir utilização 100% do enlace? Justifique usando o produto banda-atraso.</p>
+        <button class="reveal-btn">Mostrar resposta</button>
+        <div class="answer">
+          <p>O tempo de transmissão de um quadro é T<sub>tx</sub> = 1000 / 50 000 = <strong>20 ms</strong>.</p>
+          <p>O atraso de ida-e-volta (RTT) é 2 × 250 ms = <strong>500 ms</strong>. O produto banda-atraso (BD) de <em>ida</em> = 50 kbps × 250 ms = <strong>12 500 bits = 12,5 quadros</strong>.</p>
+          <p>Para manter o canal ocupado o tempo todo, o emissor precisa ter em trânsito tantos quadros quanto cabem no "tubo" de ida e volta mais o quadro sendo transmitido: <strong>w = 2·BD + 1 = 2 × 12,5 + 1 = 26 quadros</strong>.</p>
+          <p>Com w &lt; 26, o emissor esgotaria a janela antes do primeiro ACK retornar e ficaria ocioso, reduzindo a utilização para w × T<sub>tx</sub> / (T<sub>tx</sub> + RTT) = w × 20 / 520. Para w = 26: utilização = 26 × 20 / 520 = 100%.</p>
+          <p>Nota: o <em>ack_timer</em> auxiliar (usado quando não há tráfego reverso para piggyback) deve ser muito menor que os 500 ms do RTT — tipicamente poucos milissegundos — para não atrasar desnecessariamente o avanço da janela do emissor.</p>
+        </div>
+      </div>
+
     </section>
 
     <section class="bibliography">
@@ -355,30 +468,33 @@
     var build = document.getElementById('ham-build');
     var bitsBox = document.getElementById('ham-bits');
     var result = document.getElementById('ham-result');
+    var correctWrap = document.getElementById('ham-correct-wrap');
+    var correctBtn = document.getElementById('ham-correct');
     if (!input) return;
     // Hamming(7,4): positions 1..7. p1=1,p2=2,p4=4 parity; d at 3,5,6,7.
     // Parity coverage (even parity):
     //   p1 covers 1,3,5,7 ; p2 covers 2,3,6,7 ; p4 covers 4,5,6,7
     var code = []; // index 1..7
+    var lastSyndrome = 0;
     function computeParity(c) {
       c[1] = c[3] ^ c[5] ^ c[7];
       c[2] = c[3] ^ c[6] ^ c[7];
       c[4] = c[5] ^ c[6] ^ c[7];
     }
-    function render() {
+    function render(syndrome) {
       bitsBox.innerHTML = '';
       for (var pos = 1; pos <= 7; pos++) {
         var div = document.createElement('div');
         var isParity = (pos === 1 || pos === 2 || pos === 4);
         div.className = 'bit ' + (isParity ? 'parity' : 'data');
         if (code['flip' + pos]) div.className += ' flipped';
+        if (syndrome && pos === syndrome) div.className += ' error-pos';
         div.innerHTML = '<span>' + code[pos] + '</span><span class="pos">' + pos +
           (isParity ? ' p' : ' d') + '</span>';
         (function (p) {
           div.addEventListener('click', function () {
             code[p] = code[p] ^ 1;
             code['flip' + p] = !code['flip' + p];
-            render();
             check();
           });
         })(pos);
@@ -391,15 +507,28 @@
       var s2 = code[2] ^ code[3] ^ code[6] ^ code[7];
       var s4 = code[4] ^ code[5] ^ code[6] ^ code[7];
       var syndrome = s4 * 4 + s2 * 2 + s1; // s4 s2 s1 binary
+      lastSyndrome = syndrome;
       var sBits = '' + s4 + s2 + s1;
+      render(syndrome);
       if (syndrome === 0) {
         result.innerHTML = 'Síndrome (s4 s2 s1) = <span class="syndrome">' + sBits +
           '</span> = 0 → <strong>nenhum erro detectado</strong>. Codeword consistente.';
+        if (correctWrap) correctWrap.style.display = 'none';
       } else {
         result.innerHTML = 'Síndrome (s4 s2 s1) = <span class="syndrome">' + sBits +
-          '</span> = <strong>' + syndrome + '</strong> → erro detectado na <strong>posição ' +
-          syndrome + '</strong>. Para corrigir, basta inverter esse bit.';
+          '</span> = <strong>' + syndrome + '</strong> → erro detectado na posição <strong>' +
+          syndrome + '</strong> (destacado em vermelho). Clique em "Corrigir" para inverter o bit.';
+        if (correctWrap) correctWrap.style.display = '';
       }
+    }
+    if (correctBtn) {
+      correctBtn.addEventListener('click', function () {
+        if (lastSyndrome >= 1 && lastSyndrome <= 7) {
+          code[lastSyndrome] ^= 1;
+          code['flip' + lastSyndrome] = false;
+          check();
+        }
+      });
     }
     function encode() {
       var v = (input.value || '').replace(/[^01]/g, '').slice(0, 4);
@@ -410,7 +539,6 @@
       code[3] = d[0]; code[5] = d[1]; code[6] = d[2]; code[7] = d[3];
       for (var p = 1; p <= 7; p++) code['flip' + p] = false;
       computeParity(code);
-      render();
       check();
     }
     build.addEventListener('click', encode);
@@ -467,6 +595,67 @@
     }
     go.addEventListener('click', run);
     run();
+
+    // B1 — Verificação no receptor
+    var flipI = document.getElementById('crc-flip-bit');
+    var verifyBtn = document.getElementById('crc-verify-btn');
+    var verifyOut = document.getElementById('crc-verify-out');
+    var lastFrame = ''; // stores the transmitted frame T(x) after calculus
+    // Patch run() to capture lastFrame
+    var origRun = run;
+    run = function () {
+      origRun();
+      // Extract transmitted frame from DOM after render
+      lastFrame = '';
+      var frameDiv = out.querySelector('.crc-frame');
+      if (frameDiv) {
+        var dataSpan = frameDiv.querySelector('.data');
+        var chkSpan = frameDiv.querySelector('.chk');
+        if (dataSpan && chkSpan) lastFrame = dataSpan.textContent + chkSpan.textContent;
+      }
+    };
+    go.removeEventListener('click', origRun);
+    go.addEventListener('click', run);
+    run(); // re-run to capture lastFrame on load
+
+    verifyBtn.addEventListener('click', function () {
+      verifyOut.innerHTML = '';
+      if (!lastFrame) {
+        verifyOut.innerHTML = '<p class="err">Calcule o CRC primeiro.</p>';
+        return;
+      }
+      var gen = clean(genI.value);
+      if (!gen || gen.length < 2) {
+        verifyOut.innerHTML = '<p class="err">Gerador inválido.</p>';
+        return;
+      }
+      var received = lastFrame.split('').map(Number);
+      var flipPos = parseInt(flipI.value, 10);
+      if (flipPos > 0 && flipPos <= received.length) {
+        received[flipPos - 1] ^= 1; // 1-indexed
+      }
+      // Divide received by gen (mod-2 long division)
+      var g = gen.split('').map(Number);
+      var work = received.slice();
+      for (var i = 0; i + g.length <= work.length; i++) {
+        if (work[i] === 1) {
+          for (var j = 0; j < g.length; j++) work[i + j] ^= g[j];
+        }
+      }
+      var r = gen.length - 1;
+      var remainder = work.slice(work.length - r).join('');
+      var allZero = remainder.split('').every(function (b) { return b === '0'; });
+      var flipDesc = flipPos > 0 ? 'Bit ' + flipPos + ' invertido.' : 'Nenhum bit invertido.';
+      if (allZero) {
+        verifyOut.innerHTML = '<p style="color:var(--correct)">✓ ' + flipDesc +
+          ' Quadro recebido: <code>' + received.join('') + '</code> — Resto = <strong>' + remainder +
+          '</strong> → <strong>nenhum erro detectado</strong> (quadro íntegro ou erro não detectável).</p>';
+      } else {
+        verifyOut.innerHTML = '<p style="color:var(--wrong)">✗ ' + flipDesc +
+          ' Quadro recebido: <code>' + received.join('') + '</code> — Resto = <strong>' + remainder +
+          '</strong> ≠ 0 → <strong>erro detectado</strong>.</p>';
+      }
+    });
   })();
 
   // ---------- Widget: janela deslizante (GBN vs SR) ----------
@@ -530,19 +719,36 @@
         }
       }
       tl.appendChild(retx);
+      // Lane 4: ACKs sent by receiver
+      var ackLane = lane('ACKs');
+      if (mode === 'gbn') {
+        // GBN: cumulative ACKs for frames 0..k-1; after k nothing until retransmission
+        for (var i = 0; i < N; i++) {
+          if (i < k) ackLane.appendChild(frameEl('A' + i, 'ack'));
+          else { var spa = document.createElement('div'); spa.style.minWidth = '2.2rem'; ackLane.appendChild(spa); }
+        }
+      } else {
+        // SR: individual ACKs for each frame received ok; NAK for lost
+        for (var i = 0; i < N; i++) {
+          if (i === k) ackLane.appendChild(frameEl('N' + i, 'ack'));
+          else ackLane.appendChild(frameEl('A' + i, 'ack'));
+        }
+      }
+      tl.appendChild(ackLane);
       // Explanation
       var nGbn = N - k;
       if (mode === 'gbn') {
         explain.innerHTML = '<strong>Go-Back-N:</strong> o quadro ' + k +
           ' se perde. O receptor (janela de recepção = 1) <strong>descarta</strong> todos os quadros ' +
-          (k + 1) + '..' + (N - 1) + ' que chegam depois, mesmo intactos. No timeout, o emissor ' +
-          '<strong>volta ao quadro ' + k + '</strong> e retransmite ' + nGbn + ' quadros (' + k + '..' + (N - 1) +
+          (k + 1) + '..' + (N - 1) + ' que chegam depois, mesmo intactos. ACKs cumulativos A0–A' + (k - 1) +
+          ' chegam ao emissor; após o timeout, ele <strong>volta ao quadro ' + k + '</strong> e retransmite ' +
+          '<strong>' + nGbn + ' quadros</strong> (' + k + '..' + (N - 1) +
           '). Simples no receptor (sem buffers extras), mas desperdiça banda.';
       } else {
         explain.innerHTML = '<strong>Selective Repeat:</strong> o quadro ' + k +
           ' se perde. O receptor <strong>aceita e armazena (buffer)</strong> os quadros corretos seguintes ' +
-          'e (tipicamente) envia um NAK para ' + k + '. No timeout/NAK, o emissor retransmite <strong>apenas o quadro ' + k +
-          '</strong>. Quando ele chega, o receptor entrega tudo em ordem à camada de rede. Economiza banda, ' +
+          'e envia um <strong>NAK ' + k + '</strong> imediatamente. O emissor retransmite <strong>apenas 1 quadro</strong> (o quadro ' + k +
+          '). Quando ele chega, o receptor entrega tudo em ordem à camada de rede. Economiza banda, ' +
           'mas exige buffers (e a janela ≤ metade do espaço de sequência).';
       }
     }
@@ -556,6 +762,111 @@
     runBtn.addEventListener('click', render);
     lostSel.addEventListener('change', render);
     render();
+  })();
+
+  // ---------- Widget: byte/bit stuffing (B4) ----------
+  (function () {
+    var byteBtn = document.getElementById('stuff-byte-btn');
+    var bitBtn = document.getElementById('stuff-bit-btn');
+    var stuffInput = document.getElementById('stuff-input');
+    var stuffLabel = document.getElementById('stuff-label');
+    var stuffGo = document.getElementById('stuff-go');
+    var stuffOut = document.getElementById('stuff-out');
+    if (!stuffGo) return;
+    var stuffMode = 'byte';
+    function setMode(m) {
+      stuffMode = m;
+      if (m === 'byte') {
+        byteBtn.classList.add('active'); bitBtn.classList.remove('active');
+        stuffLabel.textContent = 'Bytes em hex (separados por espaço, ex.: AB 7E CD 7D EF):';
+        stuffInput.value = 'AB 7E CD 7D EF';
+      } else {
+        bitBtn.classList.add('active'); byteBtn.classList.remove('active');
+        stuffLabel.textContent = 'Cadeia de bits (só 0 e 1):';
+        stuffInput.value = '011111101011111110';
+      }
+      doStuff();
+    }
+    byteBtn.addEventListener('click', function () { setMode('byte'); });
+    bitBtn.addEventListener('click', function () { setMode('bit'); });
+    function span(text, cls) {
+      return '<span class="' + cls + '">' + text + '</span>';
+    }
+    function doByteStuff() {
+      var FLAG = 0x7E, ESC = 0x7D, XOR = 0x20;
+      var tokens = stuffInput.value.trim().split(/\s+/);
+      var bytes = [];
+      for (var i = 0; i < tokens.length; i++) {
+        var v = parseInt(tokens[i], 16);
+        if (isNaN(v) || v < 0 || v > 255) {
+          stuffOut.innerHTML = '<span style="color:var(--wrong)">Byte inválido: ' + tokens[i] + '. Use valores hex 00–FF.</span>';
+          return;
+        }
+        bytes.push(v);
+      }
+      var out = [];
+      var hex = function (n) { return n.toString(16).toUpperCase().padStart(2, '0'); };
+      out.push(span('[FLAG]', 'inserted'));
+      for (var i = 0; i < bytes.length; i++) {
+        var b = bytes[i];
+        if (b === FLAG) {
+          out.push(span(hex(ESC), 'inserted'));
+          out.push(span(hex(b ^ XOR), 'inserted'));
+        } else if (b === ESC) {
+          out.push(span(hex(ESC), 'inserted'));
+          out.push(span(hex(b ^ XOR), 'inserted'));
+        } else {
+          out.push(span(hex(b), 'normal'));
+        }
+      }
+      out.push(span('[FLAG]', 'inserted'));
+      stuffOut.innerHTML = out.join(' ');
+    }
+    function doBitStuff() {
+      var raw = stuffInput.value.replace(/[^01]/g, '');
+      if (!raw) { stuffOut.innerHTML = '<span style="color:var(--wrong)">Entre com uma sequência de 0s e 1s.</span>'; return; }
+      var FLAG = '01111110';
+      var out = [];
+      out.push(span(FLAG, 'inserted'));
+      var ones = 0;
+      for (var i = 0; i < raw.length; i++) {
+        var b = raw[i];
+        out.push(span(b, 'normal'));
+        if (b === '1') {
+          ones++;
+          if (ones === 5) {
+            out.push(span('0', 'inserted'));
+            ones = 0;
+          }
+        } else {
+          ones = 0;
+        }
+      }
+      out.push(span(FLAG, 'inserted'));
+      stuffOut.innerHTML = out.join('');
+    }
+    function doStuff() {
+      if (stuffMode === 'byte') doByteStuff(); else doBitStuff();
+    }
+    stuffGo.addEventListener('click', doStuff);
+    doStuff();
+  })();
+
+  // ---------- Widget: tabs de enquadramento (B5) ----------
+  (function () {
+    var tabsEl = document.getElementById('frame-tabs');
+    if (!tabsEl) return;
+    var tabs = tabsEl.querySelectorAll('[data-tab]');
+    tabs.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var target = btn.getAttribute('data-tab');
+        tabs.forEach(function (b) { b.classList.toggle('active', b === btn); });
+        ['ft-count', 'ft-bstuff', 'ft-bitstuff', 'ft-coding'].forEach(function (id) {
+          var el = document.getElementById(id);
+          if (el) el.style.display = (id === target ? '' : 'none');
+        });
+      });
+    });
   })();
   </script>
 </body>
